@@ -6,7 +6,7 @@ const PARTS = [
 
 export function Garage() {
   return (
-    <section id="garage" className="mx-auto flex max-w-[1280px] flex-col gap-9 px-4 py-16 md:px-6 md:py-[100px]">
+    <section id="garage" className="mx-auto hidden max-w-[1280px] flex-col gap-9 px-4 py-16 md:flex md:px-6 md:py-[100px]">
       <div className="flex flex-col gap-2">
         <div className="text-base font-black tracking-[4px] text-lilac">GARAGE</div>
         <h2 className="stk m-0 font-display text-[44px] font-normal leading-none text-duck md:text-[clamp(44px,5vw,68px)]">Tune your duck.</h2>

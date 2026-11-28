@@ -66,6 +66,10 @@ export function useScrollStory(root: RefObject<HTMLElement | null>): void {
         const duck = rootElement.querySelector<HTMLElement>('[data-how-duck]')
         const crack = rootElement.querySelector<SVGPathElement>('[data-how-crack]')
 
+        // The pin exists only from 768 px up; on phones each card plays its own scene once (PhoneScene, plan 0014 §3.4).
+        const mediaQueries = gsap.matchMedia()
+
+        mediaQueries.add('(min-width: 768px)', () => {
         if (how && cards.length === 3 && egg && duck && crack) {
           gsap.set(cards.slice(1), { opacity: 0.35, scale: 0.97 })
 
@@ -84,6 +88,9 @@ export function useScrollStory(root: RefObject<HTMLElement | null>): void {
             .to(cards[2], { opacity: 1, scale: 1, duration: 0.1 }, 0.65)
             .to(duck, { x: '+=520', duration: 0.35 }, 0.65)
         }
+        })
+
+        teardowns.push(() => mediaQueries.revert())
 
         const blocks = selectAll('[data-clock-block]')
         const clock = rootElement.querySelector<HTMLElement>('[data-clock]')

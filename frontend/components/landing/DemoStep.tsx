@@ -14,7 +14,7 @@ export function DemoStep() {
   }, [])
 
   return (
-    <div aria-hidden="true" className="absolute left-3 top-4 rotate-180 font-mono text-[13px] font-bold text-ink [writing-mode:vertical-rl] md:left-3.5">
+    <div aria-hidden="true" className="absolute left-3 hidden md:block top-4 rotate-180 font-mono text-[13px] font-bold text-ink [writing-mode:vertical-rl] md:left-3.5">
       DEMO · STEP {String(step).padStart(2, '0')}
     </div>
   )

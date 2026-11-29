@@ -7,7 +7,7 @@ import { Button, Card, Dots, Kicker, Title, TrackThumb } from '@/components/ui/k
 import { buildTrackGeometry } from '@/lib/track'
 import { TEMPLATES, randomName, type Duck, type RoomState } from '@/lib/types'
 import { sound } from '@/lib/sound'
-import { shortenAddress, formatUsdc, parseUsdcAmount, isValidSessionTerms, DEFAULT_SESSION_TERMS, LIMIT_PRESETS, DURATION_PRESETS, SESSION_LIMIT_MINIMUM, SESSION_LIMIT_MAXIMUM, USDC_UNIT, type SessionTerms } from '@/lib/config'
+import { shortenAddress, formatUsdc, IS_MAINNET, parseUsdcAmount, isValidSessionTerms, DEFAULT_SESSION_TERMS, LIMIT_PRESETS, DURATION_PRESETS, SESSION_LIMIT_MINIMUM, SESSION_LIMIT_MAXIMUM, USDC_UNIT, type SessionTerms } from '@/lib/config'
 
 export function Splash({ invite, onStart }: { invite: RoomState | null; onStart: () => void }) {
   return (
@@ -38,7 +38,7 @@ export function Splash({ invite, onStart }: { invite: RoomState | null; onStart:
         <div>3 · Meet your duck, then race</div>
       </div>
       <Button height={64} fontSize={20} onClick={() => { sound.unlock(); onStart() }}>Connect to play</Button>
-      <div style={{ textAlign: 'center', fontSize: 13, fontWeight: 700 }}>Free sign-in · gas on us · never need MON</div>
+      <div style={{ textAlign: 'center', fontSize: 13, fontWeight: 700 }}>{IS_MAINNET ? 'Free sign-in · gas on us · never need MON' : 'Free sign-in · 5 test USDC on us · never need MON'}</div>
     </div>
   )
 }

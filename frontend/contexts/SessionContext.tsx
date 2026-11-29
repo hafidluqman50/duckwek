@@ -14,7 +14,7 @@ import { createOrder, type OrderBody, type OrderResult } from '@/http/orders/ord
 import { openPasskeyWallet, deviceWallet } from '@/lib/passkey'
 import { appChain } from '@/lib/wagmi'
 import { sound } from '@/lib/sound'
-import { formatUsdc, formatDuration, DEFAULT_SESSION_TERMS, type SessionTerms } from '@/lib/config'
+import { formatUsdc, formatDuration, IS_MAINNET, DEFAULT_SESSION_TERMS, type SessionTerms } from '@/lib/config'
 import type { Me, Part, Track } from '@/lib/types'
 
 type SignerKind = 'wallet' | 'passkey' | 'device'
@@ -214,6 +214,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       setSheet(null)
 
       const profile = await refresh()
+
+      if (verification.isNew && !IS_MAINNET) say('Welcome! 5 test USDC are yours on your first order', 2600)
 
       return profile
     } catch (error) {

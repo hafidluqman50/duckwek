@@ -14,7 +14,7 @@ export function Nav() {
   const [open, setOpen] = useState(false)
 
   return (
-    <header className="relative mx-auto flex max-w-[1280px] items-center justify-between gap-4 px-4 py-4 md:px-6 md:py-[22px]">
+    <header className="relative mx-auto flex max-w-[1280px] items-center justify-between gap-4 px-4 py-4 md:h-[92px] md:px-6 md:py-0">
       <a href="#top" className="stk-s font-display text-[26px] text-duck no-underline md:text-[34px]">DUCKWEK</a>
       <nav aria-label="Main" className="hidden items-center gap-[22px] text-base font-extrabold md:flex">
         {LINKS.map(([href, label]) => (

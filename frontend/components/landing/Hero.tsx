@@ -12,7 +12,7 @@ const LANES = [
 
 export function Hero() {
   return (
-    <section id="top" className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-8 px-4 pb-9 pt-3 md:gap-12 md:px-6 md:pb-20 md:pt-10 fit:h-[calc(100dvh-92px)] fit:gap-x-12 fit:gap-y-[2dvh] fit:pb-[3dvh] fit:pt-[2dvh]">
+    <section id="top" className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-8 px-4 pb-9 pt-3 md:gap-12 md:px-6 md:pb-20 md:pt-10 fit:h-[calc(100dvh-92px)] fit:min-h-[548px] fit:gap-x-12 fit:gap-y-[clamp(24px,4dvh,48px)] fit:pb-[clamp(24px,5dvh,64px)] fit:pt-[clamp(12px,3dvh,40px)]">
       <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-4 md:flex-[1_1_520px] md:gap-[22px] fit:gap-[clamp(10px,2.2dvh,22px)]">
         <div className="flex flex-wrap gap-2">
           <span className="rounded-full border-[3px] border-black bg-monad px-3 py-1 text-xs font-black tracking-wide md:px-3.5 md:text-sm">LIVE ON MONAD</span>
@@ -20,13 +20,13 @@ export function Hero() {
         <h1 className="stk m-0 font-display text-[56px] font-normal leading-[0.95] text-white md:text-[clamp(56px,7vw,104px)] fit:text-[clamp(44px,min(7vw,10.5dvh),104px)]">
           Every block,<br /><span className="text-duck">every duck,</span><br />one step.
         </h1>
-        <p className="m-0 max-w-[520px] text-base font-bold leading-normal text-lilac md:text-xl fit:text-[clamp(15px,2.6dvh,20px)]">
+        <p className="m-0 max-w-[520px] text-base font-bold leading-normal text-lilac md:text-xl fit:text-[clamp(16px,2.2dvh,20px)]">
           <span className="md:hidden">Live duck racing for the whole room. Scan the QR, pay a 0.10 USDC ticket and race.</span>
           <span className="hidden md:inline">Live duck racing for the whole room. Scan the QR, pay a 0.10 USDC ticket, meet your duck and race everyone in the room. Anyone can replay the race from the chain.</span>
         </p>
         <div className="flex flex-col gap-3.5 md:flex-row md:flex-wrap">
-          <Link href="/play" className="inline-flex h-16 items-center justify-center rounded-full border-4 border-black bg-duck px-[34px] text-xl font-black text-ink no-underline shadow-[0_7px_0_#000] fit:h-[clamp(52px,8dvh,64px)]">Play now</Link>
-          <Link href="/play/create" className="inline-flex h-16 items-center justify-center rounded-full border-4 border-black bg-ink px-[30px] text-xl font-black text-white no-underline shadow-[0_7px_0_#836EF9] fit:h-[clamp(52px,8dvh,64px)]">Host a room</Link>
+          <Link href="/play" className="inline-flex h-16 items-center justify-center rounded-full border-4 border-black bg-duck px-[34px] text-xl font-black text-ink no-underline shadow-[0_7px_0_#000] fit:h-[clamp(48px,7dvh,64px)]">Play now</Link>
+          <Link href="/play/create" className="inline-flex h-16 items-center justify-center rounded-full border-4 border-black bg-ink px-[30px] text-xl font-black text-white no-underline shadow-[0_7px_0_#836EF9] fit:h-[clamp(48px,7dvh,64px)]">Host a room</Link>
         </div>
         <div className="flex flex-wrap gap-2.5 text-sm font-black">
           <span className="rounded-full border-[3px] border-black bg-duck px-3.5 py-1.5 text-ink">USDC only</span>

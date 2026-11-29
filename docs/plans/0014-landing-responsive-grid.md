@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.9 |
+| **Version** | 1.10 |
 | **Status** | Approved by owner 2026-11-29 (v1.7 scope: landing viewport fit) |
 | **Date Created** | 2026-11-16 |
 | **Last Updated** | 2026-11-29 |
@@ -19,6 +19,7 @@
 | 1.7 | 2026-11-28 | Owner clarified scope. Desktop: only the hero changes (fills `100dvh`, Play now / Host a room / pills never cut). The desktop How-it-works pin and egg animation stay exactly as built: §3.4 rule 2 now only turns the pin off below 768 px; the `100dvh` pin height and min-height gate are removed. |
 | 1.8 | 2026-11-29 | Owner approved the v1.7 scope ("ya") and the test tooling. §4 and §8 item 1/6: the viewport and screenshot checks use Puppeteer with the installed Google Chrome, the same way `__tests__/stage/perf.mjs` already does, instead of Playwright (nothing new to install; Playwright is not in the repo). No scope change. |
 | 1.9 | 2026-11-29 | Verification record for v1.7. Implemented in `components/landing/*`, `lib/useScrollStory.ts` (pin created only inside `gsap.matchMedia('(min-width: 768px)')`), `app/globals.css` (`fit` variant = min-width 768 and min-height 640; phone scene keyframes) and the new `PhoneScene.tsx`. `__tests__/landing-viewport.mjs` ran against `next dev` at 375×667, 390×844, 412×915, 768×1024, 1280×720, 1366×768, 1440×900, 1920×1080: all 31 checks passed (no horizontal overflow; hero pills and buttons inside the first screen at ≥ 768×640, last pill bottom 613/652/704/797/904 px; no pin spacer below 768 and the page scrolls without stalling; the three phone scenes reach their final frame; the desktop pin still exists). Not covered: Lighthouse, a real phone, Q6 (Garage hidden on phone) still awaits the owner. |
+| 1.10 | 2026-11-29 | Design `docs/design/v1.1/landing-desktop.dc.html` updated to §3.4 rule 1: nav fixed at 92 px, hero `height: calc(100dvh − 92px)` (min 548 px), h1 / intro / buttons / lane rows / ducks sized with `dvh` clamps. No other section changed. |
 
 > **Handoff to Claude Code.** Read `AGENTS.md`, `docs/design/DESIGN_SYSTEM.md` and `docs/design/v1.1/README.md` first. Draft: no code until the owner sets Status to Approved. This plan is frontend only and does **not** depend on the v1.1 contracts (`0013`); it can ship on the current build. Copy that names contracts (addresses table on the landing) reads from `frontend/lib/config.ts`, so it switches to v1.1 by config.
 

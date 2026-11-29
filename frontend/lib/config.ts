@@ -51,5 +51,6 @@ export const CONTRACTS: { name: string; address: string }[] = [
   { name: 'USDC', address: process.env.NEXT_PUBLIC_USDC_ADDRESS || '' },
 ].filter((contract) => /^0x[0-9a-fA-F]{40}$/.test(contract.address))
 
+export const IS_MAINNET = CHAIN_ID === 143
 export const CHAIN_LABEL = CHAIN_ID === 143 ? 'MONAD MAINNET · CHAIN 143' : CHAIN_ID === 10143 ? 'MONAD TESTNET · CHAIN 10143' : `CHAIN ${CHAIN_ID}`
 export const explorerAddressUrl = (address: string) => `${EXPLORER_URL.replace(/\/$/, '')}/address/${address}`

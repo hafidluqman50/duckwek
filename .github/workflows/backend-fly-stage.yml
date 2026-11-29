@@ -1,0 +1,25 @@
+name: backend-fly-stage
+
+on:
+  push:
+    branches: [stage]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-fly-stage.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: backend-fly-stage
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Deploy stage API
+        working-directory: backend
+        run: flyctl deploy --remote-only --ha=false -c fly.stage.toml
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

@@ -28,7 +28,7 @@
 
 ## Overview
 
-Built for **Monad Blitz Jogja Vol. 2** (24 Oct 2026, GIK UGM). The room is the product: 100 people, one projector, one QR, one race.
+The room is the product: 100 people, one projector, one QR, one race.
 
 - **One block = one step.** `start` fixes `startBlock` and the seed from `prevrandao`; the relayer sends one tick transaction per block. The step is `block.number - startBlock`.
 - **One signature.** A player signs an EIP-2612 permit at connect. Every later order is charged under it; the relayer pays gas. Players never hold MON.
@@ -112,11 +112,51 @@ duckwek/
 
 ## Contracts
 
-### Mainnet — chain `143` (production)
+### Mainnet — chain `143` (production, release 1.1)
+
+Deployed 2026-11-29 from the owner wallet. All eight contracts are source-verified on Sourcify (exact match), and `CheckDeploy` printed `OK`.
 
 | Contract | Address |
 |---|---|
-| USDC (canonical) | `0x754704Bc059F8C67012fEd69BC8A327a5aafb603` |
+| USDC (Circle, canonical) | [`0x754704Bc059F8C67012fEd69BC8A327a5aafb603`](https://monadscan.com/address/0x754704Bc059F8C67012fEd69BC8A327a5aafb603) |
+| DuckWekRace | [`0xf58e1eEF0F73224deE44D028d4E3d27daB3501A6`](https://monadscan.com/address/0xf58e1eEF0F73224deE44D028d4E3d27daB3501A6) |
+| DuckWekVault | [`0x8cCc741dFe958bA1a34878F3babA03Af4b7c940C`](https://monadscan.com/address/0x8cCc741dFe958bA1a34878F3babA03Af4b7c940C) |
+| PartNFT | [`0x3c9F144637DC5b5001343A9213b1Fb76F537a5fe`](https://monadscan.com/address/0x3c9F144637DC5b5001343A9213b1Fb76F537a5fe) |
+| TrackNFT | [`0x204488318C0E75978B3c851382Aa83f3065a8f5A`](https://monadscan.com/address/0x204488318C0E75978B3c851382Aa83f3065a8f5A) |
+| Badge | [`0x1048374232a95123E35fEd7726D1aDa15c8BDBa7`](https://monadscan.com/address/0x1048374232a95123E35fEd7726D1aDa15c8BDBa7) |
+| PartRenderer | [`0x03b53A71C5517907006EAb512A31C1eD5a56Ae64`](https://monadscan.com/address/0x03b53A71C5517907006EAb512A31C1eD5a56Ae64) |
+| TrackRenderer | [`0xB3185EB1d15D107915e6ecC019c519525545287A`](https://monadscan.com/address/0xB3185EB1d15D107915e6ecC019c519525545287A) |
+| BadgeRenderer | [`0x48DAd7F49B7810dDa68771c365775C03C30015aE`](https://monadscan.com/address/0x48DAd7F49B7810dDa68771c365775C03C30015aE) |
+
+Payment token is Circle's canonical USDC on Monad: `symbol()` = `USDC`, 6 decimals, EIP-2612 permit whose `DOMAIN_SEPARATOR` matches name `USDC` and version `2`. The welcome mint is disabled on mainnet; tickets, rent and part licenses are paid with real USDC.
+
+| Deploy step | Transaction |
+|---|---|
+| TrackNFT | `0xb718f543aca5f20fa2cc942bebbeb35610011c50fddec2fa7af93d9a2e3f275a` |
+| PartNFT | `0x62337e53917045432f2754a070bcb578976821480dd1b398a835a02a86f402b4` |
+| Badge | `0x3dd734c698b4495cc522c5e5f3b7d2e9c80c8b79b5559dc64352282191181ac4` |
+| DuckWekVault | `0xcaf7ec6823009bad89a36bd9afd0eaef648b365896fc4c9bc3db165d94632c3c` |
+| DuckWekRace | `0x78663f4d458718b8034c3e59729e4144cc22141b4dcd1b48f0a63eb1c914de8f` |
+| PartRenderer | `0x2ad95a79d32b9a89fed8d7e3af3e57760b819526ceba54f22d438c56d295f2c0` |
+| TrackRenderer | `0xc3989079552aa61bcac332e10bc28c2e7a91c4e36b28d3e10379ca486b6b44d2` |
+| BadgeRenderer | `0x592fd2fc08c9a9cb7a11df98cf32c72390fd04b164d89ea435fac8ccf982a769` |
+
+Seeded at deploy (read back from chain 143), created by and owned by the treasury, 1 USDC each:
+
+| Item | Id | Name |
+|---|---|---|
+| Track | #1 | Kali Code Sprint |
+| Track | #2 | Merapi Ring |
+| Part (wings, slot 0) | type 0 | Layangan Wings |
+| Part (tail, slot 1) | type 1 | Turbo Tail |
+| Part (bill, slot 2) | type 2 | Iron Bill |
+
+Part NFTs are minted when a licence is bought, so `tokenURI` of a part works after the first purchase. Track images are on-chain SVG and readable now. Deploy script: `smart-contract/script/Deploy.s.sol`; the full broadcast is kept locally in `smart-contract/broadcast/Deploy.s.sol/143/`.
+
+#### Retired mainnet contracts (v1, replaced by release 1.1)
+
+| Contract | Address |
+|---|---|
 | TrackNFT | `0x494E60F463CBBa95E651F51c7D83e340fa727539` |
 | PartNFT | `0x8366276CD79FE70Ee5455cA8Df66bEcf330382E8` |
 | DuckNFT | `0xaC1E2F2006EBB61E66B98F561AFb31fC6af8dabd` |
@@ -124,34 +164,19 @@ duckwek/
 | DuckWekVault | `0xab02481724D53675762A360f53A1456827Ad37E5` |
 | DuckWekRace | `0xAD890644342Da283ADa8dA8785C08f66FD7d9522` |
 
-Payment token is Circle's canonical USDC on Monad: `symbol()` = `USDC`, 6 decimals, EIP-2612 permit whose `DOMAIN_SEPARATOR` matches name `USDC` and version `2`. The welcome mint is disabled on mainnet; tickets, rent and part licenses are real USDC.
-
-Explorer: `https://monadscan.com/address/<address>`.
-
-| Deploy step | Transaction |
-|---|---|
-| TrackNFT | `0xb377d5046fafd04a8c3a2fbcd48148699faa74058e2c3457fc84f9e958fb1e88` |
-| PartNFT | `0xee33e9fd10e14ba9ee3135131d14b3c1a6ca2953a874034e82510c20dd474c21` |
-| DuckNFT | `0x0b84c1ff987d41acfbd94eeb6872d1238b8475f3fce77a2432ed2d8b618fdd87` |
-| Badge | `0x98c2f4c7767b8fa7d51a9f154e85b195e6cff3646f96f862d45f1840f6bdcdb9` |
-| DuckWekVault | `0xbee0379cea6d57d5a3f856fa507f6e243b979ce8dca48a3ec203d0f745d4ab54` |
-| DuckWekRace | `0x1958f880269f8888e4b2597cf86007056e7a294e925b36ca03339e9577849ee1` |
-
-Seeded at deploy, all owned by the treasury at 1 USDC each: tracks `Kali Code Sprint` (#1) and `Alpine Ring` (#2); parts `Buroq Wings` (#1), `Turbo Tail` (#2), `Iron Bill` (#3). Deploy script: `smart-contract/script/DeployMainnet.s.sol`; broadcast in `smart-contract/broadcast/DeployMainnet.s.sol/143/`.
-
 ### Testnet — chain `10143` (staging)
 
 | Contract | Address |
 |---|---|
-| MockUSDC | `0x65c8b85a3447d2a90cda2c7685066a11f3ef625e` |
-| TrackNFT | `0x5bfbbfca7d2acf8d693b70c30f08afd587eb1079` |
-| PartNFT | `0x1752f6d71e5a2a2be44dfd1813786df49e297717` |
-| DuckNFT | `0xA1B8Ae6C836080AD7cB8b7CCA309C212A8A978EA` |
-| Badge | `0x0f479B77B2721d2b0E8fb2c5c45aeB80237Dcc51` |
-| DuckWekVault | `0x13D4C18005C8128B404e5F2A66bB944b2d121fDA` |
-| DuckWekRace | `0x7522c338d0519aB039bAdcD48Df1d42CC96FdA65` |
-
-Deployment transaction (MockUSDC): `0x10571231ea52998fc37c8cb3775d7149a99989ce0be35685a04c117dd7996719`. The full broadcast is in `smart-contract/broadcast/Deploy.s.sol/10143/`. All seven contracts are verified on MonadVision (`https://testnet.monadvision.com/address/<address>`).
+| MockUSDC | `0x13c1E35Da2A4fD71Bc04EB06B67c8a2D49239eFb` |
+| TrackNFT | `0x80b70243490Ca3313489eaCE2ED2fe5e49ED46c1` |
+| PartNFT | `0x7D81e6C022E071e4cA09ca540F8EBd8Ab32BD1f6` |
+| Badge | `0x2fADFccA6aa14179B77a7637B993C19BcE9FD5Be` |
+| DuckWekVault | `0xB6A3d1a707073624f89FAB584Ae061559aBB9e34` |
+| DuckWekRace | `0x8aAbC84D47034587337E10502A3E508B2a143802` |
+| PartRenderer | `0x715d992B2613998E33738D0149688A87B0c7fB2B` |
+| TrackRenderer | `0x5f869E2903da959d6A62FC44164E996240887AC3` |
+| BadgeRenderer | `0x4893e6BAa3805C16B1D370a863AfD35A32DdE9Ea` |
 
 There is no proxy. The contracts are immutable; a future change is a migration (`docs/plans/0002-mainnet-migration.md`).
 
@@ -163,7 +188,7 @@ There is no proxy. The contracts are immutable; a future change is a migration (
 | Operator / relayer | `0x5C0929120E9ecfFc5E684Da1d0f5101e7d2d4B49` | charge orders, tick, finalize, hatch |
 | Treasury | `0xD3ABe6Cb5EAe7B9f57C543151F825AD9149Af2D9` | receive protocol fees (pull) |
 
-The deployer is the owner, not the relayer. `WELCOME_ENABLED` is a deploy option: `true` on testnet, `false` on mainnet. The owner can turn it off at any time with `setWelcomeEnabled(false)`.
+Deployer wallet = owner wallet = `0x5617007a51331f4e7241DE852cDc4Bbbe723CAE4` (it deployed all mainnet contracts and is their owner); it is not the relayer. Treasury `0xD3ABe6Cb5EAe7B9f57C543151F825AD9149Af2D9` is also the vault treasury and the creator of the platform tracks and parts. `WELCOME_ENABLED` is a deploy option: `true` on testnet, `false` on mainnet. The owner can turn it off at any time with `setWelcomeEnabled(false)`.
 
 ## Quick Start
 
@@ -179,7 +204,7 @@ forge test
 PRIVATE_KEY=... OPERATOR=0x5C0929120E9ecfFc5E684Da1d0f5101e7d2d4B49 \
 TREASURY=0xD3ABe6Cb5EAe7B9f57C543151F825AD9149Af2D9 \
 USDC=0x754704Bc059F8C67012fEd69BC8A327a5aafb603 \
-  forge script script/DeployMainnet.s.sol --rpc-url https://rpc.monad.xyz --broadcast
+  forge script script/Deploy.s.sol:DeployScript --rpc-url https://rpc.monad.xyz --broadcast
 
 # testnet (staging)
 PRIVATE_KEY=... OPERATOR=0x... TREASURY=0x... WELCOME_ENABLED=true \

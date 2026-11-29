@@ -4,6 +4,7 @@ import { CatalogService, PublicTrack } from '@Services/Catalog/CatalogService'
 import { LoadoutDTO } from '@DTOs/LoadoutDTO'
 import { NotFoundException } from '@Exceptions/NotFoundException'
 import { ForbiddenException } from '@Exceptions/ForbiddenException'
+import { ConflictException } from '@Exceptions/ConflictException'
 import { Room } from '@Models/Room'
 import { roomEvents } from './RoomEvents'
 
@@ -40,14 +41,17 @@ export class RoomService {
 
   public async mustGet(code: string): Promise<Room> {
     const room = await this.roomRepository.byCode(code.toUpperCase())
+
     if (!room || room.status === 'pending') throw new NotFoundException('Room not found')
+
     return room
   }
 
   public async state(code: string, liveStatus?: string): Promise<RoomState> {
     const room = await this.mustGet(code)
     const players = await this.roomRepository.players(room.id)
-    const host = players.find((p) => p.address === room.host)
+    const host = players.find((player) => player.address === room.host)
+
     return {
       code: room.code,
       name: room.name,
@@ -57,43 +61,47 @@ export class RoomService {
       maxDucks: room.max_ducks,
       fillBots: room.fill_bots,
       status: liveStatus || room.status,
-      players: players.map((p) => ({
-        address: p.address,
-        name: p.duck_name,
-        template: p.template,
-        bodyColor: p.body_color,
-        billColor: p.bill_color,
-        cosmetics: p.cosmetics,
-        partTypeId: p.part_type_id,
-        host: p.address === room.host,
+      players: players.map((player) => ({
+        address: player.address,
+        name: player.duck_name,
+        template: player.template,
+        bodyColor: player.body_color,
+        billColor: player.bill_color,
+        cosmetics: player.cosmetics,
+        partTypeId: player.part_type_id,
+        host: player.address === room.host,
       })),
       count: players.length,
     }
   }
 
-  /** Per-race loadout: swap which owned part this duck races with in this room. */
-  public async setLoadout(dto: LoadoutDTO): Promise<void> {
-    const room = await this.mustGet(dto.roomCode)
-    const player = await this.roomRepository.player(room.id, dto.address)
+  public async setLoadout(loadoutInput: LoadoutDTO): Promise<void> {
+    const room = await this.mustGet(loadoutInput.roomCode)
+    const player = await this.roomRepository.player(room.id, loadoutInput.address)
+
     if (!player) throw new ForbiddenException('Join the room first')
-    if (dto.partTypeId !== null && !(await this.duckRepository.ownsPart(dto.address, dto.partTypeId))) throw new ForbiddenException('You do not own that part yet')
-    await player.update({ part_type_id: dto.partTypeId })
-    roomEvents.emit('room:changed', room.code)
+
+    throw new ConflictException('Your loadout was committed on chain when you joined. Equip a part before joining a room.')
   }
 
-  /** Called when a duck profile changes: refresh the snapshot in rooms that are still in the lobby. */
   public async refreshDuckInRooms(address: string): Promise<string[]> {
     const duck = await this.duckRepository.byAddress(address)
+
     if (!duck) return []
+
     const { RoomPlayer } = await import('@Models/RoomPlayer')
     const rows = await RoomPlayer.findAll({ where: { address }, include: [{ model: Room, as: 'room' }] })
     const codes: string[] = []
-    for (const rp of rows) {
-      const room = (rp as any).room as Room | undefined
+
+    for (const roomPlayer of rows) {
+      const room = (roomPlayer as any).room as Room | undefined
+
       if (!room || room.status !== 'lobby') continue
-      await rp.update({ duck_name: duck.name, template: duck.template, body_color: duck.body_color, bill_color: duck.bill_color, cosmetics: duck.cosmetics })
+
+      await roomPlayer.update({ duck_name: duck.name, body_color: duck.body_color, bill_color: duck.bill_color, cosmetics: duck.cosmetics })
       codes.push(room.code)
     }
+
     return codes
   }
 }

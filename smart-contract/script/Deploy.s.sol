@@ -5,65 +5,117 @@ import {Script, console} from "forge-std/Script.sol";
 import {MockUSDC} from "../src/mocks/MockUSDC.sol";
 import {TrackNFT} from "../src/TrackNFT.sol";
 import {PartNFT} from "../src/PartNFT.sol";
-import {DuckNFT} from "../src/DuckNFT.sol";
 import {Badge} from "../src/Badge.sol";
 import {DuckWekVault} from "../src/DuckWekVault.sol";
 import {DuckWekRace} from "../src/DuckWekRace.sol";
+import {PartRenderer} from "../src/render/PartRenderer.sol";
+import {TrackRenderer} from "../src/render/TrackRenderer.sol";
+import {BadgeRenderer} from "../src/render/BadgeRenderer.sol";
 
-/// Deploys the paid on-chain race. The deployer (PRIVATE_KEY) owns every contract.
-/// The relayer (OPERATOR) is only an operator: it submits the player's permit and charges orders under it, and pays gas.
-/// It cannot move funds out of the Vault. The platform circuits and parts are owned by TREASURY (the protocol address), so
-/// the one owner / protocol split rule credits the protocol alone.
-/// forge script script/Deploy.s.sol --rpc-url $RPC_URL --broadcast
 contract DeployScript is Script {
     uint96 constant ONE_USDC = 1_000_000;
 
-    function run() external {
+    bytes constant KALI = hex"0f4c3d4c3d4c3d";
+    bytes constant MERAPI = hex"0a45092a2b0d4c2c2c";
+
+    struct Deployed {
+        address usdc;
+        TrackNFT tracks;
+        PartNFT parts;
+        Badge badge;
+        DuckWekVault vault;
+        DuckWekRace race;
+    }
+
+    function run() external returns (Deployed memory deployed) {
         uint256 deployerKey = vm.envUint("PRIVATE_KEY");
         address deployer = vm.addr(deployerKey);
         address operator = vm.envAddress("OPERATOR");
         address treasury = vm.envAddress("TREASURY");
-        bool welcomeEnabled = vm.envOr("WELCOME_ENABLED", false);
+        address usdcAddress = vm.envOr("USDC", address(0));
+        bool isMock = usdcAddress == address(0);
+        bool welcomeEnabled = vm.envOr("WELCOME_ENABLED", isMock);
+        bool lockArt = vm.envOr("LOCK_RENDERERS", false);
+        address finalOwner = vm.envOr("FINAL_OWNER", address(0));
 
         vm.startBroadcast(deployerKey);
+        if (isMock) usdcAddress = address(new MockUSDC(deployer));
 
-        MockUSDC usdc = new MockUSDC(deployer);
-        TrackNFT tracks = new TrackNFT(deployer);
-        PartNFT parts = new PartNFT(deployer);
-        DuckNFT ducks = new DuckNFT(deployer);
-        Badge badge = new Badge(deployer);
-        DuckWekVault vault = new DuckWekVault(deployer, address(usdc), address(tracks), address(parts), treasury);
-        DuckWekRace race = new DuckWekRace(deployer, address(vault), address(badge));
+        deployed.usdc = usdcAddress;
+        deployed.tracks = new TrackNFT(deployer);
+        deployed.parts = new PartNFT(deployer);
+        deployed.badge = new Badge(deployer, address(deployed.tracks));
+        deployed.vault =
+            new DuckWekVault(deployer, usdcAddress, address(deployed.tracks), address(deployed.parts), treasury);
+        deployed.race = new DuckWekRace(deployer, address(deployed.vault), address(deployed.badge));
 
-        parts.setMinter(address(vault));
-        badge.setMinter(address(race));
-        usdc.setVault(address(vault)); // mock token only: the Vault mints the welcome USDC in a wallet's first order
-        vault.setWelcomeEnabled(welcomeEnabled);
-        vault.setOperator(operator, true);
-        vault.setOperator(address(race), true); // the race charges rent and tickets through the Vault
-        race.setOperator(operator, true);
-        ducks.setOperator(operator, true);
+        deployed.parts.setMinter(address(deployed.vault));
+        deployed.badge.setMinter(address(deployed.race));
+        if (isMock) {
+            MockUSDC(usdcAddress).setVault(address(deployed.vault));
+            MockUSDC(usdcAddress).mint(deployer, 1_000_000 * 1e6);
+        }
 
-        // Platform tracks, owned by the treasury: create room = track rent (1 USDC), join = ticket (0.10 USDC).
-        tracks.createPlatformTrack(treasury, "Kali Code Sprint", ONE_USDC, 1, 6, 1_800); // id 1
-        tracks.createPlatformTrack(treasury, "Alpine Ring", ONE_USDC, 2, 10, 4_326); // id 2
+        deployed.vault.setWelcomeEnabled(isMock && welcomeEnabled);
+        deployed.vault.setOperator(operator, true);
+        deployed.vault.setOperator(address(deployed.race), true);
+        deployed.race.setOperator(operator, true);
+        deployed.tracks.setOperator(operator, true);
+        deployed.parts.setOperator(operator, true);
 
-        // Platform parts, owned by the treasury: 1 USDC each. Trade-offs: none wins on every track.
-        parts.createPlatformPart(treasury, "Buroq Wings", ONE_USDC, 2, 0, -1);
-        parts.createPlatformPart(treasury, "Turbo Tail", ONE_USDC, 1, 1, 0);
-        parts.createPlatformPart(treasury, "Iron Bill", ONE_USDC, -1, 1, 2);
+        deployed.parts.setRenderer(address(new PartRenderer()));
+        deployed.tracks.setRenderer(address(new TrackRenderer()));
+        deployed.badge.setRenderer(address(new BadgeRenderer()));
 
-        usdc.mint(deployer, 1_000_000 * 1e6); // 1,000,000 USDC to the owner wallet
+        _catalog(deployed, treasury);
+
+        if (lockArt) {
+            deployed.parts.lockRenderer();
+            deployed.tracks.lockRenderer();
+            deployed.badge.lockRenderer();
+        }
+
+        if (finalOwner != address(0)) {
+            deployed.tracks.transferOwnership(finalOwner);
+            deployed.parts.transferOwnership(finalOwner);
+            deployed.badge.transferOwnership(finalOwner);
+            deployed.vault.transferOwnership(finalOwner);
+            deployed.race.transferOwnership(finalOwner);
+        }
 
         vm.stopBroadcast();
 
-        console.log("MOCK_USDC=%s", address(usdc));
-        console.log("TRACK_NFT=%s", address(tracks));
-        console.log("PART_NFT=%s", address(parts));
-        console.log("DUCK_NFT=%s", address(ducks));
-        console.log("BADGE=%s", address(badge));
-        console.log("VAULT=%s", address(vault));
-        console.log("RACE=%s", address(race));
-        console.log("WELCOME_ENABLED=%s", welcomeEnabled);
+        console.log("USDC=%s", usdcAddress);
+        console.log("TRACK_NFT=%s", address(deployed.tracks));
+        console.log("PART_NFT=%s", address(deployed.parts));
+        console.log("BADGE=%s", address(deployed.badge));
+        console.log("VAULT=%s", address(deployed.vault));
+        console.log("RACE=%s", address(deployed.race));
+        console.log("PART_RENDERER=%s", address(deployed.parts.renderer()));
+        console.log("TRACK_RENDERER=%s", address(deployed.tracks.renderer()));
+        console.log("BADGE_RENDERER=%s", address(deployed.badge.renderer()));
+        console.log("MOCK=%s WELCOME=%s FINAL_OWNER=%s", isMock, welcomeEnabled, finalOwner);
+    }
+
+    function _catalog(Deployed memory deployed, address treasury) internal {
+        deployed.tracks.createPlatformTrack(treasury, "Kali Code Sprint", KALI, 1);
+        deployed.tracks.createPlatformTrack(treasury, "Merapi Ring", MERAPI, 2);
+
+        bytes32[] memory statKeys = new bytes32[](3);
+        statKeys[0] = "speed";
+        statKeys[1] = "weight";
+        statKeys[2] = "boost";
+        deployed.parts.createPlatformPart(
+            treasury, "Layangan Wings", ONE_USDC, 0, 0xFFFFFF, statKeys, _statValues(2, 0, -1)
+        );
+        deployed.parts.createPlatformPart(treasury, "Turbo Tail", ONE_USDC, 1, 0xFF9F1C, statKeys, _statValues(1, 1, 0));
+        deployed.parts.createPlatformPart(treasury, "Iron Bill", ONE_USDC, 2, 0x9AA3B8, statKeys, _statValues(-1, 1, 2));
+    }
+
+    function _statValues(int8 speed, int8 weight, int8 boost) private pure returns (int8[] memory values) {
+        values = new int8[](3);
+        values[0] = speed;
+        values[1] = weight;
+        values[2] = boost;
     }
 }

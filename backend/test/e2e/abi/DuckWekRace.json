@@ -77,7 +77,7 @@
     "name": "chargeSelf",
     "inputs": [
       {
-        "name": "o",
+        "name": "order",
         "type": "tuple",
         "internalType": "struct DuckWekVault.Order",
         "components": [
@@ -102,9 +102,21 @@
             "internalType": "bytes32"
           },
           {
-            "name": "template",
-            "type": "uint8",
-            "internalType": "uint8"
+            "name": "loadout",
+            "type": "tuple",
+            "internalType": "struct DuckWekVault.Loadout",
+            "components": [
+              {
+                "name": "template",
+                "type": "uint8",
+                "internalType": "uint8"
+              },
+              {
+                "name": "partBySlot",
+                "type": "uint16[3]",
+                "internalType": "uint16[3]"
+              }
+            ]
           },
           {
             "name": "amount",
@@ -119,7 +131,7 @@
         ]
       },
       {
-        "name": "p",
+        "name": "permit",
         "type": "tuple",
         "internalType": "struct DuckWekVault.Permit",
         "components": [
@@ -159,7 +171,7 @@
     "name": "createRoom",
     "inputs": [
       {
-        "name": "o",
+        "name": "order",
         "type": "tuple",
         "internalType": "struct DuckWekVault.Order",
         "components": [
@@ -184,9 +196,21 @@
             "internalType": "bytes32"
           },
           {
-            "name": "template",
-            "type": "uint8",
-            "internalType": "uint8"
+            "name": "loadout",
+            "type": "tuple",
+            "internalType": "struct DuckWekVault.Loadout",
+            "components": [
+              {
+                "name": "template",
+                "type": "uint8",
+                "internalType": "uint8"
+              },
+              {
+                "name": "partBySlot",
+                "type": "uint16[3]",
+                "internalType": "uint16[3]"
+              }
+            ]
           },
           {
             "name": "amount",
@@ -201,7 +225,7 @@
         ]
       },
       {
-        "name": "p",
+        "name": "permit",
         "type": "tuple",
         "internalType": "struct DuckWekVault.Permit",
         "components": [
@@ -235,7 +259,7 @@
     ],
     "outputs": [
       {
-        "name": "id",
+        "name": "roomId",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -294,7 +318,7 @@
         "internalType": "uint256"
       },
       {
-        "name": "os",
+        "name": "orders",
         "type": "tuple[]",
         "internalType": "struct DuckWekVault.Order[]",
         "components": [
@@ -319,9 +343,21 @@
             "internalType": "bytes32"
           },
           {
-            "name": "template",
-            "type": "uint8",
-            "internalType": "uint8"
+            "name": "loadout",
+            "type": "tuple",
+            "internalType": "struct DuckWekVault.Loadout",
+            "components": [
+              {
+                "name": "template",
+                "type": "uint8",
+                "internalType": "uint8"
+              },
+              {
+                "name": "partBySlot",
+                "type": "uint16[3]",
+                "internalType": "uint16[3]"
+              }
+            ]
           },
           {
             "name": "amount",
@@ -336,7 +372,7 @@
         ]
       },
       {
-        "name": "ps",
+        "name": "permits",
         "type": "tuple[]",
         "internalType": "struct DuckWekVault.Permit[]",
         "components": [
@@ -493,8 +529,8 @@
       },
       {
         "name": "trackId",
-        "type": "uint8",
-        "internalType": "uint8"
+        "type": "uint64",
+        "internalType": "uint64"
       },
       {
         "name": "startBlock",
@@ -558,6 +594,11 @@
       },
       {
         "name": "participantsRoot",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "engineVersion",
         "type": "bytes32",
         "internalType": "bytes32"
       }
@@ -709,10 +750,22 @@
         "internalType": "address"
       },
       {
-        "name": "template",
-        "type": "uint8",
+        "name": "loadout",
+        "type": "tuple",
         "indexed": false,
-        "internalType": "uint8"
+        "internalType": "struct DuckWekVault.Loadout",
+        "components": [
+          {
+            "name": "template",
+            "type": "uint8",
+            "internalType": "uint8"
+          },
+          {
+            "name": "partBySlot",
+            "type": "uint16[3]",
+            "internalType": "uint16[3]"
+          }
+        ]
       }
     ],
     "anonymous": false
@@ -811,9 +864,15 @@
       },
       {
         "name": "trackId",
-        "type": "uint8",
+        "type": "uint64",
         "indexed": false,
-        "internalType": "uint8"
+        "internalType": "uint64"
+      },
+      {
+        "name": "layoutVersion",
+        "type": "uint32",
+        "indexed": false,
+        "internalType": "uint32"
       },
       {
         "name": "paid",
@@ -854,6 +913,12 @@
       },
       {
         "name": "seed",
+        "type": "bytes32",
+        "indexed": false,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "engineVersion",
         "type": "bytes32",
         "indexed": false,
         "internalType": "bytes32"
@@ -963,12 +1028,12 @@
   },
   {
     "type": "error",
-    "name": "RoomKeyUsed",
+    "name": "ReentrancyGuardReentrantCall",
     "inputs": []
   },
   {
     "type": "error",
-    "name": "TrackOutOfRange",
+    "name": "RoomKeyUsed",
     "inputs": []
   },
   {

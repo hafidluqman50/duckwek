@@ -1,14 +1,14 @@
 const required = (key: string, fallback?: string): string => {
-  const v = process.env[key] ?? fallback
-  if (v === undefined || v === '') throw new Error(`Missing env ${key}`)
-  return v
-}
+  const value = process.env[key] ?? fallback
 
-// The public Monad RPC is intentionally NOT a default: it is slow and clumps transactions. Set RPC_URL to a dedicated
-// endpoint (Alchemy). There is no mock mode: a missing key or contract address stops the server at boot.
+  if (value === undefined || value === '') throw new Error(`Missing env ${key}`)
+
+  return value
+}
 export const env = {
   port: Number(process.env.PORT || 8080),
-  corsOrigins: (process.env.CORS_ORIGINS || '*').split(',').map((s) => s.trim()),
+  engineVersion: process.env.ENGINE_VERSION || 'duckwek-engine-2',
+  corsOrigins: (process.env.CORS_ORIGINS || '*').split(',').map((origin) => origin.trim()),
   jwtSecret: required('JWT_SECRET'),
   chainId: Number(process.env.CHAIN_ID || 10143),
   rpcUrl: required('RPC_URL'),
@@ -19,20 +19,21 @@ export const env = {
     vault: required('VAULT'),
     usdc: required('MOCK_USDC'),
     badge: required('BADGE'),
-    duck: process.env.DUCK_NFT || '',
+    parts: required('PART_NFT'),
+    tracks: required('TRACK_NFT'),
   },
-  // EIP-712 domain of the payment token (ERC20Permit). Circle USDC: name "USD Coin", version "2".
   usdcName: process.env.USDC_NAME || 'Mock USDC',
   usdcVersion: process.env.USDC_VERSION || '1',
-  // The one signature at connect (plan §3.2): spending cap and lifetime of the session.
-  sessionCap: BigInt(process.env.SESSION_CAP || 5_000_000), // 5 USDC
+  sessionCap: BigInt(process.env.SESSION_CAP || 5_000_000),
   sessionTtlSec: Number(process.env.SESSION_TTL_SEC || 24 * 3600),
-  // Fixed gas limit of a tick (plan Q-11). Monad charges the limit, so it is the highest measured tick gas plus 10 % (test T-3).
+  sessionCapMinimum: BigInt(process.env.SESSION_CAP_MIN || 1_000_000),
+  sessionCapMaximum: BigInt(process.env.SESSION_CAP_MAX || 100_000_000_000),
+  sessionDurationMinimumSeconds: Number(process.env.SESSION_TTL_MIN_SEC || 3600),
+  sessionDurationMaximumSeconds: Number(process.env.SESSION_TTL_MAX_SEC || 2 * 24 * 3600),
   tickGas: BigInt(process.env.TICK_GAS || 53_100),
   tickIntervalMs: Number(process.env.TICK_INTERVAL_MS || 300),
   joinBatchWindowMs: Number(process.env.JOIN_BATCH_WINDOW_MS || 400),
-  joinBatchMax: Number(process.env.JOIN_BATCH_MAX || 100), // DuckWekRace.MAX_BATCH
-  // Minted by the Vault inside a wallet's first paid order (mock token only; equals MockUSDC.WELCOME_AMOUNT).
+  joinBatchMax: Number(process.env.JOIN_BATCH_MAX || 100),
   welcomeUsdc: BigInt(process.env.WELCOME_USDC || 5_000_000),
   fillBots: process.env.FILL_BOTS !== 'false',
   countdownSec: Number(process.env.COUNTDOWN_SEC || 3),

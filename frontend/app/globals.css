@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant fit (@media (min-width: 768px) and (min-height: 640px));
+
 @theme {
   /* fonts are self-hosted via @fontsource (no Google Fonts request at build or runtime) */
   --color-monad: #836EF9;
@@ -69,3 +71,30 @@ input { font-family: inherit; }
 .water { background: repeating-linear-gradient(90deg, #836EF9 0 40px, #9D8CFB 40px 80px); animation: dwWater 2.4s linear infinite; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+
+/* Landing only */
+@keyframes dwRun { 0% { transform: translateX(0) } 100% { transform: translateX(56px) } }
+.stk { -webkit-text-stroke: 8px #000; paint-order: stroke fill; }
+.stk-s { -webkit-text-stroke: 5px #000; paint-order: stroke fill; }
+@media (max-width: 639px) { .stk { -webkit-text-stroke: 6px #000; } }
+
+/* Landing, phone How-it-works scenes (< 768 px): each plays once when its card is in view (plan 0014 §3.4). */
+@keyframes lmPulse { 0%,100% { transform: scale(1) } 50% { transform: scale(1.12) } }
+@keyframes lmCheck { 0%,40% { transform: scale(0); opacity: 0 } 60% { transform: scale(1.2); opacity: 1 } 75%,100% { transform: scale(1); opacity: 1 } }
+@keyframes lmWobble { 0%,20%,100% { transform: rotate(0) } 30% { transform: rotate(-10deg) } 40% { transform: rotate(10deg) } 50% { transform: rotate(-8deg) } 60% { transform: rotate(0) } }
+@keyframes lmCrack { 0%,55% { opacity: 0 } 65%,100% { opacity: 1 } }
+@keyframes lmRun { from { transform: translateX(0) } to { transform: translateX(var(--run, 230px)) } }
+[data-scene].is-in .sc-pulse { animation: lmPulse 1.2s ease-in-out 1 both; }
+[data-scene] .sc-check { transform: scale(0); opacity: 0; }
+[data-scene].is-in .sc-check { animation: lmCheck 1.6s ease-out 1 forwards; }
+[data-scene] .sc-wobble { transform-origin: 50% 90%; }
+[data-scene].is-in .sc-wobble { animation: lmWobble 1.6s ease-in-out 1 forwards; }
+[data-scene] .sc-crack { opacity: 0; }
+[data-scene].is-in .sc-crack { animation: lmCrack 1.6s linear 1 forwards; }
+[data-scene].is-in .sc-run { animation: lmRun 1.6s ease-in 1 forwards; }
+@media (prefers-reduced-motion: reduce) {
+  [data-scene] .sc-pulse, [data-scene].is-in .sc-check, [data-scene].is-in .sc-wobble, [data-scene].is-in .sc-crack, [data-scene].is-in .sc-run { animation: none !important; }
+  [data-scene] .sc-check { transform: scale(1); opacity: 1; }
+  [data-scene] .sc-crack { opacity: 1; }
+  [data-scene] .sc-run { transform: translateX(var(--run, 230px)); }
+}

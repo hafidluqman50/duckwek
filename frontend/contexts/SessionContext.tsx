@@ -215,8 +215,6 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
       const profile = await refresh()
 
-      if (verification.isNew) say('Welcome! 5 test USDC are yours on your first order', 2600)
-
       return profile
     } catch (error) {
       setSheet(null)

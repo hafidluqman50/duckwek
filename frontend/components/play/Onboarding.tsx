@@ -38,7 +38,7 @@ export function Splash({ invite, onStart }: { invite: RoomState | null; onStart:
         <div>3 · Meet your duck, then race</div>
       </div>
       <Button height={64} fontSize={20} onClick={() => { sound.unlock(); onStart() }}>Connect to play</Button>
-      <div style={{ textAlign: 'center', fontSize: 13, fontWeight: 700 }}>Free sign-in · 5 test USDC on us · never need MON</div>
+      <div style={{ textAlign: 'center', fontSize: 13, fontWeight: 700 }}>Free sign-in · gas on us · never need MON</div>
     </div>
   )
 }

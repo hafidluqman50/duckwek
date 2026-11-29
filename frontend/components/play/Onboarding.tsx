@@ -33,7 +33,7 @@ export function Splash({ invite, onStart }: { invite: RoomState | null; onStart:
         </div>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, background: 'rgba(255,255,255,0.35)', border: '3px solid #1E1446', borderRadius: 16, padding: '10px 12px', fontSize: 13, fontWeight: 800 }}>
-        <div>1 · Connect a wallet or use Face ID</div>
+        <div>1 · Connect a wallet</div>
         <div>{invite ? '2 · Join the room · 0.10 USDC ticket' : '2 · Join a room with a code, or host one'}</div>
         <div>3 · Meet your duck, then race</div>
       </div>
@@ -42,6 +42,9 @@ export function Splash({ invite, onStart }: { invite: RoomState | null; onStart:
     </div>
   )
 }
+
+// The passkey (Face ID / fingerprint) wallet is hidden until its infrastructure exists.
+const PASSKEY_ENABLED = false
 
 export function Connect() {
   const { openWalletModal, connectPasskey, connecting } = useSession()
@@ -60,11 +63,15 @@ export function Connect() {
         <span style={{ flex: 1, textAlign: 'left', marginLeft: 6 }}>Connect a wallet</span>
       </Button>
       <div style={{ fontSize: 12, fontWeight: 700, marginTop: -4 }}>MetaMask, Rabby, OKX Wallet or WalletConnect</div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, fontWeight: 900, letterSpacing: 2 }}>
-        <span style={{ flex: 1, height: 3, background: '#1E1446' }} />NO WALLET?<span style={{ flex: 1, height: 3, background: '#1E1446' }} />
-      </div>
-      <Button height={60} fontSize={18} onClick={() => connectPasskey()}>Use Face ID / fingerprint</Button>
-      <div style={{ fontSize: 12, fontWeight: 700, textAlign: 'center' }}>Creates a wallet from a passkey on this phone. No seed phrase.</div>
+      {PASSKEY_ENABLED && (
+        <>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, fontWeight: 900, letterSpacing: 2 }}>
+            <span style={{ flex: 1, height: 3, background: '#1E1446' }} />NO WALLET?<span style={{ flex: 1, height: 3, background: '#1E1446' }} />
+          </div>
+          <Button height={60} fontSize={18} onClick={() => connectPasskey()}>Use Face ID / fingerprint</Button>
+          <div style={{ fontSize: 12, fontWeight: 700, textAlign: 'center' }}>Creates a wallet from a passkey on this phone. No seed phrase.</div>
+        </>
+      )}
       {connecting && (
         <div className="anim-fade" style={{ position: 'absolute', inset: 0, background: 'rgba(30,20,70,0.88)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, color: '#fff' }}>
           <Dots />

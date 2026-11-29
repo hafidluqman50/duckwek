@@ -1,6 +1,6 @@
 # DuckWek smart contracts (Foundry)
 
-Fixed, immutable contracts for the Blitz build. No proxy.
+Fixed, immutable contracts. No proxy.
 
 | Contract | Role |
 |---|---|

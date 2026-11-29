@@ -22,7 +22,7 @@ export function Landing() {
         <FinalCta />
       </ScrollStory>
       <footer className="mx-auto flex max-w-[1280px] flex-wrap justify-between gap-3 px-4 py-7 text-sm font-bold text-lilac md:px-6">
-        <span>DuckWek · built for Monad Blitz Jogja Vol. 2</span>
+        <span>DuckWek · live duck racing on Monad</span>
         <span>USDC only · gas on us · no prize pool</span>
       </footer>
     </div>

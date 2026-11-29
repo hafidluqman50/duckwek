@@ -141,7 +141,17 @@ Payment token is Circle's canonical USDC on Monad: `symbol()` = `USDC`, 6 decima
 | TrackRenderer | `0xc3989079552aa61bcac332e10bc28c2e7a91c4e36b28d3e10379ca486b6b44d2` |
 | BadgeRenderer | `0x592fd2fc08c9a9cb7a11df98cf32c72390fd04b164d89ea435fac8ccf982a769` |
 
-Seeded at deploy and owned by the treasury (`createPlatformTrack` ×2, `createPlatformPart` ×3). Deploy script: `smart-contract/script/Deploy.s.sol`; the full broadcast is kept locally in `smart-contract/broadcast/Deploy.s.sol/143/`.
+Seeded at deploy (read back from chain 143), created by and owned by the treasury, 1 USDC each:
+
+| Item | Id | Name |
+|---|---|---|
+| Track | #1 | Kali Code Sprint |
+| Track | #2 | Merapi Ring |
+| Part (wings, slot 0) | type 0 | Layangan Wings |
+| Part (tail, slot 1) | type 1 | Turbo Tail |
+| Part (bill, slot 2) | type 2 | Iron Bill |
+
+Part NFTs are minted when a licence is bought, so `tokenURI` of a part works after the first purchase. Track images are on-chain SVG and readable now. Deploy script: `smart-contract/script/Deploy.s.sol`; the full broadcast is kept locally in `smart-contract/broadcast/Deploy.s.sol/143/`.
 
 #### Retired mainnet contracts (v1, replaced by release 1.1)
 

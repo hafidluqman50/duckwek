@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.1 |
+| **Version** | 1.2 |
 | **Status** | Approved by owner 2026-11-29 |
 | **Date Created** | 2026-11-29 |
 | **Last Updated** | 2026-11-29 |
@@ -11,6 +11,7 @@
 |---|---|---|
 | 1.0 | 2026-11-29 | Initial draft |
 | 1.1 | 2026-11-29 | Status: approved by the owner (told to implement without further review); workflow file added |
+| 1.2 | 2026-11-29 | Feature Description and Code Shape: the stage workflow reads its Fly credential from the repository Actions secrets (owner decision); no credential value is stored in the repo. |
 
 ## Problem Statement
 
@@ -28,8 +29,8 @@ A push to `stage` deploys nothing automatically.
 ## Feature Description
 
 - Frontend (owner action, dashboard only, because the Vercel API rejects `productionBranch` on PATCH with HTTP 400): Vercel `duckwek-stage` → Settings → Git → Production Branch = `stage`. No repo change: `VERCEL_ENV` becomes `production` for `stage`, so the existing `ignoreCommand` lets it build. `duckwek-app` (prod) is not touched.
-- Backend (repo change): new workflow `.github/workflows/backend-fly-stage.yml` triggered by push to `stage` on `backend/**`, running `flyctl deploy --remote-only -c fly.stage.toml --ha=false --app duckwek-stage-api` with its own secret `FLY_API_TOKEN_STAGE`.
-- The owner creates the secret: `fly tokens create deploy -a duckwek-stage-api`, saved in GitHub → Settings → Secrets → Actions as `FLY_API_TOKEN_STAGE`. The prod secret `FLY_API_TOKEN` is not reused, so a stage workflow can never deploy prod. `fly` is not logged in on this machine, so Claude cannot create the token.
+- Backend (repo change): new workflow `.github/workflows/backend-fly-stage.yml` triggered by push to `stage` on `backend/**`, running `flyctl deploy --remote-only -c fly.stage.toml --ha=false` for `duckwek-stage-api`, with the Fly credential read from the repository Actions secrets.
+- The credential is configured by the owner in GitHub → Settings → Secrets → Actions. Nothing secret is written in the repo, in commit messages or in plan text.
 
 ## Impacted Files
 
@@ -64,7 +65,7 @@ jobs:
         working-directory: backend
         run: flyctl deploy --remote-only --ha=false -c fly.stage.toml
         env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_STAGE }}
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 ```
 Call flow: push to `stage` → GitHub Actions → Fly remote build → machine for `duckwek-stage-api` replaced (starts on first request, stops when idle).
 

@@ -17,6 +17,7 @@ export interface PublicTrack {
   path: number[][]
   sectors: number[]
   profile: Track['profile']
+  segments: string
   platform: boolean
   status: Track['status']
 }
@@ -38,9 +39,9 @@ export interface PublicPart {
 }
 
 export const fitFor = (part: { speed: number; weight: number; boost: number }, profile: Track['profile']): number => {
-  const score = part.speed * profile.speed - part.weight * profile.weight + part.boost * 0.5 * profile.boost
+  const score = part.speed * profile.speed + part.weight * profile.weight + part.boost * profile.boost
 
-  return score >= 1.8 ? 3 : score >= 0.6 ? 2 : 1
+  return score >= 1 ? 3 : score >= 0.4 ? 2 : 1
 }
 
 export class CatalogService {
@@ -62,6 +63,7 @@ export class CatalogService {
       path: track.path,
       sectors: track.sectors,
       profile: track.profile,
+      segments: track.segments,
       platform: track.platform,
       status: track.status,
     }

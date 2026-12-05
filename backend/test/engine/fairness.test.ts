@@ -7,8 +7,10 @@ const assert = (condition: unknown, message: string) => {
 
 const seedOf = (index: number): Hex => keccak256(toHex(`fairness:${index}`))
 
-const KALI: Profile = { speed: 0.8, weight: 0.4, boost: 1, lapTicks: 35 }
-const ALPINE: Profile = { speed: 1.2, weight: 0.9, boost: 1, lapTicks: 40 }
+const KALI: Profile = { lapTicks: 35 }
+const KALI_SEGMENTS = '0x0f4c3d4c3d4c3d'
+const ALPINE: Profile = { lapTicks: 40 }
+const RING_SEGMENTS = '0x0a45092a2b0d4c2c2c'
 
 const field = (size: number, template: 'balanced' | 'sprint' | 'tank' = 'balanced'): Entrant[] =>
   Array.from({ length: size }, (_, index) => ({
@@ -21,8 +23,8 @@ const field = (size: number, template: 'balanced' | 'sprint' | 'tank' = 'balance
     build: template,
   }))
 
-const runToEnd = (seed: Hex, entrants: Entrant[], profile: Profile, laps: number) => {
-  const race = new Race({ raceId: 1, seed, entrants, profile, laps })
+const runToEnd = (seed: Hex, entrants: Entrant[], profile: Profile, laps: number, segments: string) => {
+  const race = new Race({ raceId: 1, seed, entrants, profile, laps, segments })
   let step = 0
   while (!race.done && step < 500) race.advanceTo(++step)
 
@@ -34,7 +36,7 @@ const runToEnd = (seed: Hex, entrants: Entrant[], profile: Profile, laps: number
   const raceCount = 600
   const wins = new Array(duckCount).fill(0)
   for (let seedIndex = 0; seedIndex < raceCount; seedIndex++) {
-    const race = runToEnd(seedOf(seedIndex), field(duckCount), ALPINE, 2)
+    const race = runToEnd(seedOf(seedIndex), field(duckCount), ALPINE, 2, RING_SEGMENTS)
     const ranking = race.ranking()
 
     assert(ranking.length === duckCount && new Set(ranking.map((duck) => duck.index)).size === duckCount, 'ranking is a permutation')
@@ -50,7 +52,7 @@ const runToEnd = (seed: Hex, entrants: Entrant[], profile: Profile, laps: number
 {
   for (let seedIndex = 0; seedIndex < 50; seedIndex++) {
     const seed = seedOf(1000 + seedIndex)
-    const race = new Race({ raceId: 1, seed, entrants: field(2), profile: KALI, laps: 1 })
+    const race = new Race({ raceId: 1, seed, entrants: field(2), profile: KALI, laps: 1, segments: KALI_SEGMENTS })
     for (const duck of race.ducks) {
       duck.progress = 1_020_000
       duck.finishedAt = 33_500_000
@@ -68,9 +70,9 @@ const runToEnd = (seed: Hex, entrants: Entrant[], profile: Profile, laps: number
 
 {
   const seed = seedOf(7)
-  const stepByStep = new Race({ raceId: 1, seed, entrants: field(40), profile: ALPINE, laps: 2 })
-  const oneJump = new Race({ raceId: 1, seed, entrants: field(40), profile: ALPINE, laps: 2 })
-  const everyThreeSteps = new Race({ raceId: 1, seed, entrants: field(40), profile: ALPINE, laps: 2 })
+  const stepByStep = new Race({ raceId: 1, seed, entrants: field(40), profile: ALPINE, laps: 2, segments: RING_SEGMENTS })
+  const oneJump = new Race({ raceId: 1, seed, entrants: field(40), profile: ALPINE, laps: 2, segments: RING_SEGMENTS })
+  const everyThreeSteps = new Race({ raceId: 1, seed, entrants: field(40), profile: ALPINE, laps: 2, segments: RING_SEGMENTS })
   for (let step = 1; step <= 30; step++) stepByStep.advanceTo(step)
   oneJump.advanceTo(30)
   for (let step = 3; step <= 30; step += 3) everyThreeSteps.advanceTo(step)

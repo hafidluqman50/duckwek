@@ -102,8 +102,8 @@ export interface RaceResult { raceId: number; startBlock: number; endBlock: numb
 export interface Settled { raceId: number; tx: string | null; url: string | null; titles: { address: string; rank: number; title: string }[]; ok: boolean }
 
 export const TEMPLATES: Record<Template, { name: string; tag: string; st: [number, number, number] }> = {
-  balanced: { name: 'Balanced', tag: 'Good on every track', st: [3, 3, 3] },
-  sprint: { name: 'Sprint', tag: 'Fast, light, loves straights', st: [5, 4, 2] },
+  balanced: { name: 'Balanced', tag: 'Good on every track', st: [4, 4, 4] },
+  sprint: { name: 'Sprint', tag: 'Fast, light, loves straights', st: [6, 4, 2] },
   tank: { name: 'Tank', tag: 'Heavy, grippy, big late boost', st: [2, 5, 5] },
 }
 export const BODY_COLORS: [string, string][] = [['#FFC93C', 'Duck yellow'], ['#FFFFFF', 'White'], ['#FF7AB6', 'Pink'], ['#4ED1C5', 'Teal'], ['#7CC6FE', 'Sky'], ['#B8F35A', 'Lime'], ['#FF9F1C', 'Orange'], ['#C9B8FF', 'Lilac'], ['#F25F5C', 'Red'], ['#836EF9', 'Monad purple'], ['#2B2B2B', 'Black'], ['#9BE7FF', 'Ice']]

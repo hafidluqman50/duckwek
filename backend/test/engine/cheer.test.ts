@@ -8,7 +8,8 @@ const assert = (condition: unknown, message: string) => {
 
 const seedOf = (index: number): Hex => keccak256(toHex(`cheer:${index}`))
 
-const KALI: Profile = { speed: 0.8, weight: 0.4, boost: 1, lapTicks: 35 }
+const KALI: Profile = { lapTicks: 35 }
+const KALI_SEGMENTS = '0x0f4c3d4c3d4c3d'
 
 const field = (size: number, human: boolean): Entrant[] =>
   Array.from({ length: size }, (_, index) => ({
@@ -21,7 +22,7 @@ const field = (size: number, human: boolean): Entrant[] =>
     build: '',
   }))
 
-const createRace = (seed: Hex, entrants: Entrant[]) => new Race({ raceId: 1, seed, entrants, profile: KALI, laps: 1 })
+const createRace = (seed: Hex, entrants: Entrant[]) => new Race({ raceId: 1, seed, entrants, profile: KALI, laps: 1, segments: KALI_SEGMENTS })
 
 const tapsOfLog = (log: CheerLog) => (step: number): Taps | undefined => log[step]
 

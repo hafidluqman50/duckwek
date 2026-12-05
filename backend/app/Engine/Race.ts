@@ -1,10 +1,11 @@
 import { encodePacked, keccak256, type Hex } from 'viem'
+import { bytesOf, sharpnessOf, type SharpPiece } from './Segments'
 
 export type Template = 'balanced' | 'sprint' | 'tank'
 
 export const TEMPLATES: Record<Template, { name: string; stats: [number, number, number]; id: number }> = {
-  balanced: { name: 'Balanced', stats: [3, 3, 3], id: 0 },
-  sprint: { name: 'Sprint', stats: [5, 4, 2], id: 1 },
+  balanced: { name: 'Balanced', stats: [4, 4, 4], id: 0 },
+  sprint: { name: 'Sprint', stats: [6, 4, 2], id: 1 },
   tank: { name: 'Tank', stats: [2, 5, 5], id: 2 },
 }
 
@@ -15,9 +16,6 @@ export interface PartStats {
 }
 
 export interface Profile {
-  speed: number
-  weight: number
-  boost: number
   lapTicks: number
 }
 
@@ -48,13 +46,23 @@ export const SCALE = 1_000_000
 export const FINISH = SCALE
 const OVERRUN = 60_000
 const BOOST_ZONE = 650_000
-const BASE_TICKS = 35
 const POST_FINISH_STEPS = 3
-const SPLASH_PENALTY = 12_000
+const AVERAGE_STAT = 3
+const MAX_SHARP = 3
+const PERMILLE = 1_000
 
-export const TUNING = { base: 24_800, speedCoefficient: 350, weightCoefficient: 200, boostCoefficient: 900, noiseCoefficient: 40, splashThreshold: 35_000, catchupDivisor: 20 }
+// Every number is a share of the normal pace: a permille is 0.1 %. Plan 0022 §3.2.
+export const TUNING = {
+  speedPermille: 40,
+  weightPermille: 40,
+  boostPermille: 80,
+  formPermille: 50,
+  wobblePermille: 10,
+  draftPermille: 15,
+  draftRange: 25_000,
+}
 
-export const CHEER = { cheerMax: 200_000, energyMax: 8_000, decay: 500, tapUnit: 1_000 }
+export const CHEER = { cheerMax: 15_000, energyMax: 8_000, decay: 500, tapUnit: 1_000 }
 
 export type Taps = Record<number, number>
 
@@ -70,52 +78,70 @@ export function statsFor(template: Template, part: PartStats | null): [number, n
 const wordAt = (hash: Hex, wordIndex: number): number => parseInt(hash.slice(2 + wordIndex * 8, 10 + wordIndex * 8), 16)
 const toPpm = (unsigned32: number): number => trunc((unsigned32 * SCALE) / 4294967296)
 
-export function drawStep(seed: Hex, step: number, duckIndex: number): { noise: number; splashRoll: number } {
+export function drawStep(seed: Hex, step: number, duckIndex: number): { noise: number } {
   const hash = keccak256(encodePacked(['bytes32', 'uint8', 'uint32', 'uint16'], [seed, 1, step, duckIndex]))
 
-  return { noise: toPpm(wordAt(hash, 0)), splashRoll: toPpm(wordAt(hash, 1)) }
+  return { noise: toPpm(wordAt(hash, 0)) }
+}
+
+export function formFor(seed: Hex, duckIndex: number): number {
+  const hash = keccak256(encodePacked(['bytes32', 'uint8', 'uint16'], [seed, 2, duckIndex]))
+
+  return spread(toPpm(wordAt(hash, 0)), TUNING.formPermille)
 }
 
 export function tieKey(seed: Hex, duckIndex: number): bigint {
   return BigInt(keccak256(encodePacked(['bytes32', 'uint8', 'uint16'], [seed, 3, duckIndex])))
 }
 
-export interface PermilleProfile {
-  speed: number
-  weight: number
-  boost: number
-  lapTicks: number
-}
+const spread = (roll: number, limitPermille: number): number => trunc(((roll - SCALE / 2) * 2 * limitPermille) / SCALE)
 
-export const permille = (profile: Profile): PermilleProfile => ({
-  speed: Math.round(profile.speed * 1000),
-  weight: Math.round(profile.weight * 1000),
-  boost: Math.round(profile.boost * 1000),
-  lapTicks: profile.lapTicks,
-})
+export const wobbleFor = (noise: number): number => spread(noise, TUNING.wobblePermille)
+
+export function sharpAt(pieces: SharpPiece[], laps: number, progress: number): number {
+  const inLap = (progress * laps) % SCALE
+
+  for (const piece of pieces) if (inLap < piece.end) return piece.sharp
+
+  return pieces[pieces.length - 1].sharp
+}
 
 export function stepFor(
   stats: [number, number, number],
   progress: number,
-  leaderProgress: number,
-  noise: number,
-  splashRoll: number,
-  permilleProfile: PermilleProfile,
+  sharp: number,
+  luckPermille: number,
+  draft: boolean,
+  lapTicks: number,
   laps: number,
   cheerPpm = 0,
 ): number {
   const [speed, weight, boost] = stats
-  let velocity = TUNING.base + trunc((speed * TUNING.speedCoefficient * permilleProfile.speed) / 1000) - trunc((weight * TUNING.weightCoefficient * permilleProfile.weight) / 1000)
-  velocity += trunc(((noise - 500_000) * TUNING.noiseCoefficient) / 1000)
-  velocity += trunc(Math.max(0, leaderProgress - progress) / TUNING.catchupDivisor)
+  let permille = trunc((TUNING.speedPermille * (speed - AVERAGE_STAT) * (MAX_SHARP - sharp) + TUNING.weightPermille * (weight - AVERAGE_STAT) * sharp) / MAX_SHARP)
 
-  if (progress > BOOST_ZONE) velocity += trunc((boost * TUNING.boostCoefficient * permilleProfile.boost) / 1000)
+  if (progress > BOOST_ZONE) permille += TUNING.boostPermille * (boost - AVERAGE_STAT)
 
-  if (splashRoll < TUNING.splashThreshold) velocity -= SPLASH_PENALTY
+  if (draft && sharp === 0) permille += TUNING.draftPermille
 
-  const gain = trunc((Math.max(0, velocity) * BASE_TICKS) / (permilleProfile.lapTicks * laps))
+  const velocityPpm = SCALE + (permille + luckPermille) * PERMILLE + cheerPpm
 
-  return trunc((gain * (SCALE + cheerPpm)) / SCALE)
+  return trunc(Math.max(0, velocityPpm) / (lapTicks * laps))
+}
+
+// Time to finish alone on the track with no luck, no slipstream and no cheer, in the units of `finishedAt`. Lower is faster.
+export function rating(stats: [number, number, number], segments: string, profile: Profile, laps: number): number {
+  const pieces = sharpnessOf(bytesOf(segments))
+  const limit = profile.lapTicks * Math.max(1, laps) * 10
+  let progress = 0
+
+  for (let step = 1; step <= limit; step++) {
+    const before = progress
+    progress += stepFor(stats, before, sharpAt(pieces, Math.max(1, laps), before), 0, false, profile.lapTicks, Math.max(1, laps))
+
+    if (progress >= FINISH) return step * SCALE + trunc(((FINISH - before) * SCALE) / (progress - before))
+  }
+
+  return Infinity
 }
 
 const BOT_PREFIXES = ['Quack', 'Kite', 'Wek', 'Paddle', 'Monad', 'Bebek', 'Mallard', 'Splash', 'Feather', 'Bill', 'Tiki', 'Jogja', 'Gudeg', 'Merapi']
@@ -139,7 +165,9 @@ export function titleFor(rank: number): string {
 export class Race {
   raceId: number
   seed: Hex
-  permilleProfile: PermilleProfile
+  profile: Profile
+  pieces: SharpPiece[]
+  forms: number[]
   laps: number
   ducks: DuckState[]
   step = 0
@@ -149,17 +177,22 @@ export class Race {
   leadChanges = 0
   energy: number[]
 
-  constructor(options: { raceId: number; seed: Hex; entrants: Entrant[]; profile: Profile; laps: number }) {
+  constructor(options: { raceId: number; seed: Hex; entrants: Entrant[]; profile: Profile; laps: number; segments: string }) {
     this.raceId = options.raceId
     this.seed = options.seed
-    this.permilleProfile = permille(options.profile)
+    this.profile = options.profile
+    this.pieces = sharpnessOf(bytesOf(options.segments))
+
+    if (!this.pieces.length) throw new Error(`Race ${options.raceId}: the track has no segments, the engine cannot place a duck`)
+
     this.laps = Math.max(1, options.laps)
     this.ducks = options.entrants.map((entrant, index) => ({ ...entrant, index, progress: 0, finishedAt: null, tie: tieKey(options.seed, index) }))
+    this.forms = this.ducks.map((duck) => formFor(options.seed, duck.index))
     this.energy = this.ducks.map(() => 0)
   }
 
   get expectedSteps(): number {
-    return this.permilleProfile.lapTicks * this.laps
+    return this.profile.lapTicks * this.laps
   }
 
   advanceTo(targetStep: number, cheers?: (step: number) => Taps | undefined): RaceEvent[] {
@@ -176,20 +209,24 @@ export class Race {
 
   private stepOnce(step: number, taps?: Taps): RaceEvent[] {
     this.step = step
-    const leaderProgress = this.ducks.reduce((highest, duck) => Math.max(highest, duck.progress), 0)
+    const before = this.ducks.map((duck) => duck.progress)
+    const gapAhead = this.gapsAhead(before)
     const events: RaceEvent[] = []
 
     for (const duck of this.ducks) {
       if (duck.progress >= FINISH + OVERRUN) continue
 
-      const progressBefore = duck.progress
-      const { noise, splashRoll } = drawStep(this.seed, step, duck.index)
+      const progressBefore = before[duck.index]
+      const { noise } = drawStep(this.seed, step, duck.index)
       const duckTaps = duck.human ? (taps?.[duck.index] ?? 0) : 0
       const energy = Math.max(0, Math.min(CHEER.energyMax, this.energy[duck.index] - CHEER.decay + duckTaps * CHEER.tapUnit))
       this.energy[duck.index] = energy
-      duck.progress += stepFor(duck.stats, duck.progress, leaderProgress, noise, splashRoll, this.permilleProfile, this.laps, trunc((CHEER.cheerMax * energy) / CHEER.energyMax))
+      const gap = gapAhead[duck.index]
+      const draft = gap > 0 && gap < TUNING.draftRange
+      const sharp = sharpAt(this.pieces, this.laps, progressBefore)
+      duck.progress += stepFor(duck.stats, progressBefore, sharp, this.forms[duck.index] + wobbleFor(noise), draft, this.profile.lapTicks, this.laps, trunc((CHEER.cheerMax * energy) / CHEER.energyMax))
 
-      if (progressBefore <= BOOST_ZONE && duck.progress > BOOST_ZONE && duck.stats[2] >= 4) events.push({ type: 'boost', name: duck.name, human: duck.human })
+      if (progressBefore <= BOOST_ZONE && duck.progress > BOOST_ZONE && duck.stats[2] >= 5) events.push({ type: 'boost', name: duck.name, human: duck.human })
 
       if (progressBefore < FINISH && duck.progress >= FINISH && duck.finishedAt === null) {
         duck.finishedAt = step * SCALE + trunc(((FINISH - progressBefore) * SCALE) / (duck.progress - progressBefore))
@@ -211,6 +248,16 @@ export class Race {
     if (this.postFinishSteps >= POST_FINISH_STEPS) this.done = true
 
     return events
+  }
+
+  // Distance to the duck right in front, read from the positions before this step so the iteration order never matters.
+  private gapsAhead(before: number[]): number[] {
+    const gaps = this.ducks.map(() => 0)
+    const racing = this.ducks.filter((duck) => before[duck.index] < FINISH).sort((first, second) => before[second.index] - before[first.index] || first.index - second.index)
+
+    for (let place = 1; place < racing.length; place++) gaps[racing[place].index] = before[racing[place - 1].index] - before[racing[place].index]
+
+    return gaps
   }
 
   leader(): DuckState {

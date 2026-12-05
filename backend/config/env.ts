@@ -7,7 +7,7 @@ const required = (key: string, fallback?: string): string => {
 }
 export const env = {
   port: Number(process.env.PORT || 8080),
-  engineVersion: process.env.ENGINE_VERSION || 'duckwek-engine-2',
+  engineVersion: process.env.ENGINE_VERSION || 'duckwek-engine-3',
   corsOrigins: (process.env.CORS_ORIGINS || '*').split(',').map((origin) => origin.trim()),
   jwtSecret: required('JWT_SECRET'),
   chainId: Number(process.env.CHAIN_ID || 10143),

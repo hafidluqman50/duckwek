@@ -36,6 +36,7 @@ interface Live {
   entrants: Entrant[]
   looks: Look[]
   profile: Profile
+  segments: string
   laps: number
   layoutVersion: number
   engine: Engine | null
@@ -205,6 +206,7 @@ export class RaceService {
       entrants,
       looks,
       profile: track.profile,
+      segments: track.segments,
       laps: track.laps,
       layoutVersion: track.layout_version,
       engine: null,
@@ -258,7 +260,7 @@ export class RaceService {
     const started = await relayer.start(liveRace.chainRoomId, liveRace.entrants.length, participantsRoot, engineVersion)
     liveRace.startTransactionHash = started.tx.hash
     liveRace.startBlock = started.startBlock
-    liveRace.engine = new Engine({ raceId: liveRace.raceId, seed: started.seed, entrants: liveRace.entrants, profile: liveRace.profile, laps: liveRace.laps })
+    liveRace.engine = new Engine({ raceId: liveRace.raceId, seed: started.seed, entrants: liveRace.entrants, profile: liveRace.profile, laps: liveRace.laps, segments: liveRace.segments })
     liveRace.row = await this.raceRepository.create({
       room_id: liveRace.roomId,
       race_id: String(liveRace.raceId),

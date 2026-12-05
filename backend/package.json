@@ -15,7 +15,7 @@
     "seed:run": "ts-node -r tsconfig-paths/register database/seed.ts",
     "test:load": "ts-node -T test/load/loadtest.ts",
     "test:e2e": "ts-node -T test/e2e/flow.e2e.ts",
-    "test:balance": "ts-node -T test/engine/search.script.ts \"[[[2,0,-1],[1,1,0],[-1,1,2]]]\""
+    "test:balance": "ts-node -T -r tsconfig-paths/register test/engine/balance.test.ts"
   },
   "author": "Hafiidh Luqmanul Hakim",
   "license": "ISC",

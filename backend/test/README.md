@@ -7,11 +7,8 @@ deployment and spend test funds.
 
 - `npx ts-node -T -r tsconfig-paths/register test/engine/cheer.test.ts` — cheer log and engine.
 - `npx ts-node -T -r tsconfig-paths/register test/engine/fairness.test.ts` — identical stats, one winner.
-- `MODE=baseline|tuned RACES=200 npx ts-node -T -r tsconfig-paths/register test/engine/montecarlo.script.ts` — win shares
-  per template and part. Other env vars: `FIELD`, `TUNE`, `CHEER_TUNE`, `CHEER`, `QUIET`, `CALIBRATE`.
-- `FIELD=50 RACES=400 CHEER_TUNE='{"cheerMax":50000}' npx ts-node -T -r tsconfig-paths/register test/engine/rank.script.ts`
-  — average finishing place of a tapper and an idler. Other env vars: `TAP_FROM`, `TAPS`.
-- `npm run test:balance` points at `test/engine/search.script.ts`, which is not in the repo.
+- `npx ts-node -T -r tsconfig-paths/register test/engine/balance.test.ts` — stats matter, no build is best on both
+  platform tracks, cheer is a push. Env: `RACES` (default 300 per track).
 
 ## Session limit and duration (offline)
 

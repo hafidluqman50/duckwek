@@ -116,15 +116,41 @@ export function layoutPath(segments: number[], width = 1920, height = 1080, marg
 
 export const sectorsOf = (points: number): number[] => [Math.round(points * 0.33), Math.round(points * 0.66), points - 1]
 
-export function profileOf(turns: number, lengthM: number): TrackProfile {
-  const turnsPerKilometre = turns / Math.max(lengthM / 1000, 0.1)
+export interface SharpPiece {
+  end: number
+  sharp: number
+}
+
+const SCALE_PPM = 1_000_000
+const MAX_SHARP = 3
+
+export function sharpnessOf(segments: number[]): SharpPiece[] {
+  const totalLength = segments.reduce((sum, segment) => sum + (segment & 15), 0)
+  const pieces: SharpPiece[] = []
+  let covered = 0
+
+  for (const segment of segments) {
+    covered += segment & 15
+    pieces.push({ end: Math.trunc((covered * SCALE_PPM) / Math.max(totalLength, 1)), sharp: Math.abs(HEADING_STEPS_BY_TURN[segment >> 4] ?? 0) })
+  }
+
+  if (pieces.length) pieces[pieces.length - 1].end = SCALE_PPM
+
+  return pieces
+}
+
+export function profileOf(segments: number[]): TrackProfile {
+  const { lengthM } = turnsAndLength(segments)
+  const totalLength = Math.max(segments.reduce((sum, segment) => sum + (segment & 15), 0), 1)
   const roundToThousandths = (value: number) => Math.round(value * 1000) / 1000
-  const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value))
+  let cornerLength = 0
+
+  for (const segment of segments) cornerLength += ((segment & 15) * Math.abs(HEADING_STEPS_BY_TURN[segment >> 4] ?? 0)) / MAX_SHARP
 
   return {
-    speed: roundToThousandths(clamp(1.1 - 0.09 * turnsPerKilometre, 0.5, 1.1)),
-    weight: roundToThousandths(clamp(0.07 + 0.1 * turnsPerKilometre, 0.2, 1)),
-    boost: 1,
-    lapTicks: Math.round(clamp(lengthM / 51.4, 20, 80)),
+    speed: roundToThousandths(1 - cornerLength / totalLength),
+    weight: roundToThousandths(cornerLength / totalLength),
+    boost: 0.35,
+    lapTicks: Math.round(Math.min(80, Math.max(20, lengthM / 51.4))),
   }
 }

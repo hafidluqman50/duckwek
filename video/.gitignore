@@ -1,0 +1,6 @@
+node_modules/
+out/
+final/
+public/audio/
+src/real/app.generated.css
+public/real/

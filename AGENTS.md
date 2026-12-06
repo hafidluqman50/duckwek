@@ -41,6 +41,16 @@ DuckWek is live room-wide duck racing on Monad (one race step per block). This r
 ### 2.4 Docs (`docs/plans/`)
 - Work plans, specs and changelogs, numbered and sequential: `docs/plans/0001-theme-and-scope.md`, `0002-mainnet-migration.md`, `0003-contracts-foundation.md`, and onward. Each plan covers one feature partial; later features use the next number.
 
+### 2.5 DeltaV (`https://deltav.monad.xyz/startup/duckwek`)
+
+- The DuckWek startup profile on DeltaV is filled from repository facts: mainnet 1.1 contracts, measured race numbers (`48,264` gas per tick, `27/27` replay, `0.33 MON` per 20-duck race), prices in `FINANCE.md`.
+- After a meaningful release, milestone or real traction, prompt the owner to post a short weekly update (a few lines, factual, owner's voice, only with the owner's ok) to `POST https://deltav.monad.xyz/api/v1/weekly-updates`. The key lives in `DELTAV_API_KEY`; never commit it.
+- Keep the profile true: when a claim in it stops being true (stage, chain, traction), update the profile instead of leaving it stale.
+
+### 2.6 Video (`video/`, Remotion)
+- Self-contained project with its own `package.json` and `node_modules`; never imported by `frontend/` or `backend/`.
+- Renders go to `../duckwek-demo-video/` (a folder next to this repository, outside it); `out/`, `final/` and `public/audio/` are build output (git-ignored). `pitch/media/tutorial.mp4` is the one demo video kept in the repository.
+
 ---
 
 ## 3. Workplanning Sequence: Docs -> Implementation

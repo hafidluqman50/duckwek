@@ -1,0 +1,28 @@
+{
+  "name": "duckwek-video",
+  "private": true,
+  "version": "1.0.0",
+  "description": "DuckWek launch videos (Remotion). Self-contained: not part of frontend/.",
+  "scripts": {
+    "sync-css": "node scripts/sync-css.mjs",
+    "studio": "npm run sync-css && remotion studio src/index.ts",
+    "sfx": "node scripts/render-sfx.mjs",
+    "render": "npm run sync-css && bash scripts/render-all.sh",
+    "render:real": "npm run sync-css && bash scripts/render-real.sh"
+  },
+  "dependencies": {
+    "@fontsource/jetbrains-mono": "5.2.5",
+    "@fontsource/lilita-one": "5.2.5",
+    "@fontsource/rubik": "5.2.5",
+    "@remotion/cli": "4.0.530",
+    "qrcode": "1.5.4",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "remotion": "4.0.530",
+    "viem": "^2.21.54"
+  },
+  "devDependencies": {
+    "@types/react": "19.1.8",
+    "typescript": "5.8.3"
+  }
+}

@@ -2,18 +2,25 @@
 
 | | |
 |---|---|
-| **Version** | 1.0 |
+| **Version** | 1.1 |
 | **Status** | Approved |
 | **Date Created** | 2026-10-24 |
-| **Last Updated** | 2026-10-24 |
+| **Last Updated** | 2026-12-06 |
+
+| Version | Date | Change |
+|---|---|---|
+| 1.0 | 2026-10-24 | Initial draft, approved |
+| 1.1 | 2026-12-06 | Owner: the framing was wrong ("sesat"). DuckWek came from the duck derby (you pay and can do nothing to win, and the plastic has to be cleaned up afterwards) and it is a multiplayer game in the spirit of Grand Prix, not an event tool. §1 Problem Statement rewritten around the duck derby (figures checked 2026-12-06: Chicago Ducky Derby about 90,000 ducks at $10 each, an SUV for first place in 2026; the biggest races 150,000 to 250,000). §3.1 theme, player-facing line and product definition rewritten. The judges' one-liner, the Definition of Done, the judges' scoring, the scope and the demo script are unchanged because they are specific to the Blitz. |
 
 ---
 
 ## 1. Problem Statement
 
-Monad Blitz Jogja Vol. 2 puts 100 people in one room, with one screen and a phone each. The formats available today do not use that room: a raffle or name picker decides the winner before the animation runs, a quiz is not a shared race, and a normal online game trusts its server for the result. On-chain games solve trust but add friction: MON for gas, approvals, and several signatures per action.
+A duck derby drops tens of thousands of numbered rubber ducks into a river, and a crowd pays to adopt one and hopes it wins. Chicago's Ducky Derby puts about 90,000 in the water at $10 a duck, with an SUV for first place in 2026; the biggest races release 150,000 to 250,000. It works as a fundraiser, but nobody plays it: you pay, and then you can do nothing to make your duck win. The water decides and your ticket cannot change your odds. Afterwards the plastic has to be collected, which takes time, and the format is criticised because there is no guarantee every duck is recovered.
 
-DuckWek is a live, room-wide duck race where **one Monad block moves every duck one step**. The race fixes its seed and `startBlock` on-chain at the start (`PREVRANDAO`), every step is derived from that seed and the block number, and the whole race can be replayed by anyone. Players pay a ticket, not a stake; nothing flows from losers to winners. Gas is sponsored by a relayer, so a player signs once and never holds MON.
+DuckWek keeps the fun of racing ducks and removes both problems. It is a multiplayer racing game played online with other people, in the spirit of Grand Prix, where what you choose changes the result: a duck's template, stats and parts decide how it runs on a given track (straights reward speed, corners reward weight, the last third rewards boost), and the player pushes it with live cheers. **One Monad block moves every duck one step.** The race fixes its seed and `startBlock` on-chain at the start (`PREVRANDAO`), and every step is derived from that seed and the block number. Players pay a ticket, not a stake; nothing flows from losers to winners. Gas is sponsored by a relayer, so a player signs once and never holds MON.
+
+A normal online game trusts its server for the result. On-chain games solve trust but add friction: MON for gas, approvals, and several signatures per action. DuckWek keeps the chain and removes the friction.
 
 This repository is the public submission build: written from zero, public from the first commit, and deployed during the Blitz. This plan fixes the theme, the scored scope, the non-goals and the demo before any code is written.
 
@@ -36,11 +43,11 @@ The build is done when all of the following are true at the same time:
 
 ### 3.1 Theme and one-liner
 
-**Theme:** a live race for one room, where the chain is the clock, not the bookkeeper.
+**Theme:** a multiplayer duck racing game in the spirit of Grand Prix, where the chain is the clock, not the bookkeeper.
 
 - One-liner for judges: *"We don't take a bet — we take a fee. Every step of the race is one Monad block, the seed is fixed on-chain, and anyone can replay the result."*
-- Player-facing line: *"Scan the QR, pay a 0.10 USDC ticket, meet your duck, race the room."*
-- The product is the **moment**: 100 people in one room, one projector, phones tapping CHEER, one race that ends in under two minutes.
+- Player-facing line: *"Join a race from a link or a QR code, pay a 0.10 USDC ticket, meet your duck, race other players."*
+- The product is a **race you control**: pick a build that suits the track, push your duck with CHEER, and race other players in one race that ends in under two minutes.
 
 ### 3.2 Why this is only possible on Monad
 

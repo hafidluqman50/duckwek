@@ -57,12 +57,12 @@ export const TUNING = {
   weightPermille: 40,
   boostPermille: 80,
   formPermille: 50,
-  wobblePermille: 10,
-  draftPermille: 15,
+  wobblePermille: 150,
+  draftPermille: 30,
   draftRange: 25_000,
 }
 
-export const CHEER = { cheerMax: 15_000, energyMax: 8_000, decay: 500, tapUnit: 1_000 }
+export const CHEER = { cheerMax: 60_000, energyMax: 8_000, decay: 500, tapUnit: 1_000 }
 
 export type Taps = Record<number, number>
 

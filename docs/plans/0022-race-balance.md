@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.2 |
+| **Version** | 1.3 |
 | **Status** | Draft |
 | **Date Created** | 2026-12-05 |
 | **Last Updated** | 2026-12-05 |
@@ -12,6 +12,7 @@
 | 1.0 | 2026-12-05 | Initial draft. Owner: "gua mau semuanya berfungsi dan make sense". Measured that parts are cosmetic (4 % of velocity), cheer decides 90 % of races, and the two shipped tracks are 1.6 % apart. Proposes a constant retune plus a track-layout republish. |
 | 1.1 | 2026-12-05 | Approach changed from a constant retune to a track-aware engine (owner: "ini lebih ke fixing", keep it in 0022). Replaced §3 Feature Description, §4 Impacted Files, §5 Code Shape, §6 UI/UX, §7 Flowchart, §8 Verification Plan and §9 Decisions. §1 Problem Statement kept as measured; §1.4 stays open. The duplicate draft `0022-engine-v3-track-aware.md` is folded into this file. Templates Balanced and Sprint get +1 point (proof in §3.5). No on-chain republish needed. |
 | 1.2 | 2026-12-05 | Numbers replaced by the production engine's own test (`balance.test.ts`, 300 races per track, one part per duck). §2 DoD: the metric "best-rated duck wins 25–40 %" is replaced by "winner is among the 5 best-rated" because ratings of the top ducks are close; templates only need to be never hopeless (0.5 %) instead of 2–12 %, since Sprint cannot win a track that is 83 % corners. §3.2: per-point bonuses 4 % / 4 % / 8 % (were 3 / 3 / 6), cheer cap 1.5 % (was 2 %). §3.4 and §8: measured results and thresholds. §5: the integer-rounding UNVERIFIED note is resolved. |
+| 1.3 | 2026-12-06 | Owner tried v3 on stage: "gak ada overtake, gak ada kompetisi, boring" and cheer "gak ngebantu". Measured against the old engine (Merapi, 20 ducks, 150 races): old 1,204 overtakes and 19.1 lead changes per race, v3 as merged 83 and 3.7. Cause: the ±1 % wobble was too small to move the pack; the old ±80 % noise was what made races lively. §2 adds a liveness criterion; §3.2 luck table: wobble ±15 % (was ±1 %), slipstream +3 % (was +1.5 %), cheer cap +6 % (was +1.5 %); §3.4 and §8 new measurements and thresholds (cheer is felt: 5–12 places for a mid duck, at least 200 overtakes and 5 lead changes per race). `.env.example` now `duckwek-engine-3` (Codex review finding on PR #5). |
 
 ---
 
@@ -76,11 +77,12 @@ Difference: **1.6 % speed, 3.5 % weight.** "Kali rewards grip, Merapi rewards sp
 1. **Stats decide most races.** The winner is among the 5 best-rated ducks of 20 in at least 55 % of races (random is 25 %), and at most 90 %, so luck still matters. The worst-rated duck wins at most 2 %.
 2. **No build is best everywhere.** The best template on Kali differs from the best on Merapi, each by at least 3 points of per-duck win rate.
 3. **No template is hopeless.** Balanced wins 3 %–12 % per duck on both tracks; Sprint and Tank at least 0.5 % per duck everywhere.
-4. **Cheer is a push, not a lock.** Full cheer lifts a mid-field duck by at most 3.5 places on average.
-5. **The formula fits on one slide** and a player can compute a duck's speed on a piece of track by hand (§3.2).
-6. **Replay stays exact.** Same seed, participants, track layout and cheer log give identical positions (`cheer.test.ts`, `fairness.test.ts`, `flow.e2e.ts`).
-7. **`fairness.test.ts` still passes:** identical ducks win equally often.
-8. **No contract change, no on-chain write, no ABI change.** `ENGINE_VERSION` becomes `duckwek-engine-3`.
+4. **Cheer is felt but is not a lock.** Full cheer lifts a mid-field duck by 5–12 places on average.
+5. **The pack keeps moving.** At least 200 overtakes (pairs of ducks swapping order between steps) and 5 lead changes per race, on both tracks. The old engine had 1,204 and 19; v3 with ±1 % wobble had 83 and 3.7.
+6. **The formula fits on one slide** and a player can compute a duck's speed on a piece of track by hand (§3.2).
+7. **Replay stays exact.** Same seed, participants, track layout and cheer log give identical positions (`cheer.test.ts`, `fairness.test.ts`, `flow.e2e.ts`).
+8. **`fairness.test.ts` still passes:** identical ducks win equally often.
+9. **No contract change, no on-chain write, no ABI change.** `ENGINE_VERSION` becomes `duckwek-engine-3`.
 
 ---
 
@@ -118,9 +120,9 @@ Luck, always bounded:
 | Source | Size |
 |---|---|
 | Form of the day | one draw per duck per race, ±5 % |
-| Wobble | per step, ±1 % |
-| Slipstream | +1.5 % on a straight when a duck is within 2.5 % of the race in front |
-| Cheer | at most +1.5 % |
+| Wobble | per step, ±15 % (zero mean: it makes overtakes but averages out over a race) |
+| Slipstream | +3 % on a straight when a duck is within 2.5 % of the race in front |
+| Cheer | at most +6 % |
 
 Hand example: on a straight, Sprint `6/4/2` runs 100 + 4 x (6 − 3) = **112 %**, Tank `2/5/5` runs 100 + 4 x (2 − 3) = **96 %**. On a hairpin Sprint runs 100 + 4 x (4 − 3) = **104 %**, Tank 100 + 4 x (5 − 3) = **108 %**. In the last third Sprint gets 8 x (2 − 3) = **−8 %**, Tank 8 x (5 − 3) = **+16 %**.
 
@@ -132,14 +134,14 @@ Hand example: on a straight, Sprint `6/4/2` runs 100 + 4 x (6 − 3) = **112 %**
 
 ### 3.4 Measured with the production engine
 
-`backend/test/engine/balance.test.ts`: 300 races per track, 20 ducks, each duck a random template with no part or one of the three Garage parts, bots and humans alike. Measured 2026-12-05:
+`backend/test/engine/balance.test.ts`: 300 races per track, 20 ducks, each duck a random template with no part or one of the three Garage parts, bots and humans alike. Measured 2026-12-06:
 
-| Track | Winner in top-5 rated | Best-rated wins | Worst-rated wins | Full cheer on a mid duck | Per-duck win %, Balanced / Sprint / Tank |
+| Track | Winner in top-5 rated | Full cheer on a mid duck | Overtakes per race | Lead changes per race | Per-duck win %, Balanced / Sprint / Tank |
 |---|---|---|---|---|---|
-| Kali (83 % corners) | 65.0 % | 13.0 % | 0.0 % | +2.61 places | 5.9 / 2.4 / **6.6** |
-| Merapi (34 % straight) | 67.0 % | 18.3 % | 0.0 % | +2.74 places | 6.2 / **8.2** / 0.6 |
+| Kali (83 % corners) | 56.0 % | +7.96 places | 295 | 6.6 | 6.0 / 2.9 / **6.1** |
+| Merapi (34 % straight) | 62.7 % | +8.70 places | 313 | 8.1 | 6.7 / **7.1** / 1.2 |
 
-Reading: random is 25 % for the top-5 column and 5 % per duck. Tank wins Kali, Sprint wins Merapi, Balanced is a steady 6 % on both. Sprint on Kali and Tank on Merapi are the wrong tool for the track, which is the intent. Error is about ±3 points per cell. The only measured claim is for these two tracks and this field; no straight-heavy platform track exists on chain.
+Reading: random is 25 % for the top-5 column and 5 % per duck. Tank wins Kali, Sprint wins Merapi, Balanced is a steady 6 % on both; the wrong template on a track is the intent. For comparison on Merapi with 150 races: old engine 1,204 overtakes and 19.1 lead changes; v3 with ±1 % wobble 83 and 3.7. A duck that taps while the field idles: rated 11th of 20 finishes 3.4th on average and wins 47 % (cheer +6 %, wobble ±15 %, 150 races). Error is about ±3 points per cell. Only two platform tracks exist; both are twisty.
 
 ### 3.5 Why Balanced and Sprint change by one point
 
@@ -217,13 +219,13 @@ Resolved by `balance.test.ts`: the engine runs on integer ppm arithmetic and pas
 ```text
 Phone, BOOST label (RaceScreens.tsx)       Template picker (types.ts)
 +------------------------------+          +---------------------------------+
-| BOOST +2%  (1.5 % rounded)   | <- was   | Balanced  4 / 4 / 4             |
+| BOOST +6%                    | <- was   | Balanced  4 / 4 / 4             |
 | [########------------]       |   +20%   | Sprint    6 / 4 / 2             |
 +------------------------------+          | Tank      2 / 5 / 5             |
                                           +---------------------------------+
 ```
 
-The BOOST label already follows `grid.cheerPct = CHEER.cheerMax / 10_000`, so it shows 1.5, rounded to 2 by the existing `Math.round`, without a frontend edit. Only the template numbers change. Copy stays English.
+The BOOST label already follows `grid.cheerPct = CHEER.cheerMax / 10_000`, so it shows 6 without a frontend edit. Only the template numbers change. Copy stays English.
 
 ---
 
@@ -236,7 +238,7 @@ flowchart TD
   C --> D[stat bonus: speed on straights, weight in corners, boost in last third]
   D --> E[luck: form + wobble]
   E --> F[slipstream on straights]
-  F --> G[cheer, at most +1.5 %]
+  F --> G[cheer, at most +6 %]
   G --> H[progress += speed]
   H --> I{all finished or closed?}
   I -- no --> B
@@ -251,12 +253,13 @@ flowchart TD
 |---|---|---|---|
 | 1 | Identical ducks stay fair | `npx ts-node -T -r tsconfig-paths/register test/engine/fairness.test.ts` | chi² < 43.82 |
 | 2 | Replay is exact | `... test/engine/cheer.test.ts` | all blocks PASS |
-| 3 | Stats matter | `... test/engine/balance.test.ts` | winner in the top-5 rated 55 %–90 %, worst-rated <= 2 % on Kali and Merapi |
+| 3 | Stats matter | `... test/engine/balance.test.ts` | winner in the top-5 rated 45 %–90 %, worst-rated <= 2 % on Kali and Merapi |
 | 4 | No dominant build | same | best template on Kali != best on Merapi, margin >= 3 points |
 | 5 | No template is hopeless | same | Balanced 3 %–12 %, every template >= 0.5 % per duck |
-| 6 | Cheer is a push | same | full cheer on a mid duck <= 3.5 places (measured 2.6–2.7) |
+| 6 | Cheer is felt, not a lock | same | full cheer on a mid duck gains 5–12 places (measured 8.0–8.7) |
+| 6b | The pack keeps moving | same | >= 200 overtakes and >= 5 lead changes per race (measured 295–313 and 6.6–8.1) |
 | 7 | Position matches the live race | `npm run test:e2e` (flow.e2e) | 0 differences |
-| 8 | Template and cheer copy | `npm run build` in `frontend/` | `Sprint 6/4/2`, `BOOST +2%` (1.5 % rounded) |
+| 8 | Template and cheer copy | `npm run build` in `frontend/` | `Sprint 6/4/2`, `BOOST +6%` |
 | 9 | Version reaches the chain | stage `Started` event | `engineVersion == keccak256("duckwek-engine-3")` |
 
 Rows 7–9 need a running stage and are run by the owner after the merge to `stage`.

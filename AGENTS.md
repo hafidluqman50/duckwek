@@ -43,7 +43,7 @@ DuckWek is live room-wide duck racing on Monad (one race step per block). This r
 
 ### 2.5 DeltaV (`https://deltav.monad.xyz/startup/duckwek`)
 
-- The DuckWek startup profile on DeltaV is filled from repository facts: mainnet 1.1 contracts, measured race numbers (`48,264` gas per tick, `27/27` replay, `0.33 MON` per 20-duck race), prices in `FINANCE.md`.
+- The DuckWek startup profile on DeltaV is filled from repository facts: mainnet 1.1 contracts, measured race numbers (`48,264` gas per tick, `0.33 MON` per 20-duck race, and the engine results from `backend/test/engine/balance.test.ts`), prices in `FINANCE.md`. The `27/27` replay match was measured on the engine before v3: do not repeat it as a current claim until `flow.e2e.ts` is re-run on the current engine. Do not say a race can be replayed by anyone until the cheer log is exposed publicly; today the chain records the race but does not prove it.
 - After a meaningful release, milestone or real traction, prompt the owner to post a short weekly update (a few lines, factual, owner's voice, only with the owner's ok) to `POST https://deltav.monad.xyz/api/v1/weekly-updates`. The key lives in `DELTAV_API_KEY`; never commit it.
 - Keep the profile true: when a claim in it stops being true (stage, chain, traction), update the profile instead of leaving it stale.
 

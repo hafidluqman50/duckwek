@@ -57,12 +57,12 @@ export const TUNING = {
   weightPermille: 40,
   boostPermille: 80,
   formPermille: 50,
-  wobblePermille: 150,
-  draftPermille: 30,
-  draftRange: 25_000,
+  wobblePermille: 250,
+  catchupDivisor: 1_500,
+  catchupCap: 80,
 }
 
-export const CHEER = { cheerMax: 60_000, energyMax: 8_000, decay: 500, tapUnit: 1_000 }
+export const CHEER = { cheerMax: 100_000, energyMax: 8_000, decay: 500, tapUnit: 1_000 }
 
 export type Taps = Record<number, number>
 
@@ -111,7 +111,7 @@ export function stepFor(
   progress: number,
   sharp: number,
   luckPermille: number,
-  draft: boolean,
+  gapBehind: number,
   lapTicks: number,
   laps: number,
   cheerPpm = 0,
@@ -121,7 +121,7 @@ export function stepFor(
 
   if (progress > BOOST_ZONE) permille += TUNING.boostPermille * (boost - AVERAGE_STAT)
 
-  if (draft && sharp === 0) permille += TUNING.draftPermille
+  permille += Math.min(TUNING.catchupCap, trunc(gapBehind / TUNING.catchupDivisor))
 
   const velocityPpm = SCALE + (permille + luckPermille) * PERMILLE + cheerPpm
 
@@ -136,7 +136,7 @@ export function rating(stats: [number, number, number], segments: string, profil
 
   for (let step = 1; step <= limit; step++) {
     const before = progress
-    progress += stepFor(stats, before, sharpAt(pieces, Math.max(1, laps), before), 0, false, profile.lapTicks, Math.max(1, laps))
+    progress += stepFor(stats, before, sharpAt(pieces, Math.max(1, laps), before), 0, 0, profile.lapTicks, Math.max(1, laps))
 
     if (progress >= FINISH) return step * SCALE + trunc(((FINISH - before) * SCALE) / (progress - before))
   }
@@ -210,7 +210,7 @@ export class Race {
   private stepOnce(step: number, taps?: Taps): RaceEvent[] {
     this.step = step
     const before = this.ducks.map((duck) => duck.progress)
-    const gapAhead = this.gapsAhead(before)
+    const leaderBefore = Math.max(...before)
     const events: RaceEvent[] = []
 
     for (const duck of this.ducks) {
@@ -221,10 +221,9 @@ export class Race {
       const duckTaps = duck.human ? (taps?.[duck.index] ?? 0) : 0
       const energy = Math.max(0, Math.min(CHEER.energyMax, this.energy[duck.index] - CHEER.decay + duckTaps * CHEER.tapUnit))
       this.energy[duck.index] = energy
-      const gap = gapAhead[duck.index]
-      const draft = gap > 0 && gap < TUNING.draftRange
+      const gap = leaderBefore - progressBefore
       const sharp = sharpAt(this.pieces, this.laps, progressBefore)
-      duck.progress += stepFor(duck.stats, progressBefore, sharp, this.forms[duck.index] + wobbleFor(noise), draft, this.profile.lapTicks, this.laps, trunc((CHEER.cheerMax * energy) / CHEER.energyMax))
+      duck.progress += stepFor(duck.stats, progressBefore, sharp, this.forms[duck.index] + wobbleFor(noise), gap, this.profile.lapTicks, this.laps, trunc((CHEER.cheerMax * energy) / CHEER.energyMax))
 
       if (progressBefore <= BOOST_ZONE && duck.progress > BOOST_ZONE && duck.stats[2] >= 5) events.push({ type: 'boost', name: duck.name, human: duck.human })
 
@@ -248,16 +247,6 @@ export class Race {
     if (this.postFinishSteps >= POST_FINISH_STEPS) this.done = true
 
     return events
-  }
-
-  // Distance to the duck right in front, read from the positions before this step so the iteration order never matters.
-  private gapsAhead(before: number[]): number[] {
-    const gaps = this.ducks.map(() => 0)
-    const racing = this.ducks.filter((duck) => before[duck.index] < FINISH).sort((first, second) => before[second.index] - before[first.index] || first.index - second.index)
-
-    for (let place = 1; place < racing.length; place++) gaps[racing[place].index] = before[racing[place - 1].index] - before[racing[place].index]
-
-    return gaps
   }
 
   leader(): DuckState {

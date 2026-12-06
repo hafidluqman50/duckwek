@@ -249,6 +249,8 @@ export function Result({ result, settled, hatched, myAddress, duckName, trackNam
   const row = result.ranking.find((entry) => entry.address === myAddress)
   const rank = row?.rank ?? 0
   const myHatch = hatched.find((hatch) => hatch.address === myAddress)
+  // The contract mints a podium title once per place and wallet, so `settled.titles` only lists new ones.
+  const mintedNow = !!settled?.titles.some((title) => title.address.toLowerCase() === myAddress.toLowerCase() && title.rank === rank)
 
   return (
     <div className="anim-enter" style={{ position: 'absolute', inset: 0, padding: '8px 18px 18px', display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -262,9 +264,9 @@ export function Result({ result, settled, hatched, myAddress, duckName, trackNam
         <div style={{ animation: 'dwSlideR .55s cubic-bezier(.2,.9,.3,1.15) 1s both', display: 'flex', alignItems: 'center', gap: 10, background: '#fff', color: '#1E1446', border: '4px solid #000', borderRadius: 18, padding: '10px 12px' }}>
           <svg viewBox="0 0 100 110" width="40" height="44" style={{ animation: 'dwSpin 3s linear infinite' }} aria-hidden><polygon points="50,4 94,28 94,80 50,106 6,80 6,28" fill="#FFC93C" stroke="#000" strokeWidth="6" /><polygon points="50,22 78,38 78,72 50,88 22,72 22,38" fill="#836EF9" stroke="#000" strokeWidth="4" /></svg>
           <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 11, fontWeight: 900, letterSpacing: 2, color: '#5B4AB8' }}>TITLE · SOULBOUND · <span className={settled ? 'anim-pop' : 'anim-blink'} style={{ display: 'inline-block' }}>{settled?.ok ? 'MINTED' : settled ? 'FAILED' : 'MINTING…'}</span></div>
-            <div style={{ fontSize: 14, fontWeight: 900 }}>Added to {duckName}’s profile</div>
-            {settled?.tx && <a href={explorerTransactionUrl(settled.tx)} target="_blank" rel="noreferrer" style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: '#5B4AB8' }}>{shortenAddress(settled.tx)}</a>}
+            <div style={{ fontSize: 11, fontWeight: 900, letterSpacing: 2, color: '#5B4AB8' }}>TITLE · SOULBOUND · <span className={settled ? 'anim-pop' : 'anim-blink'} style={{ display: 'inline-block' }}>{!settled ? 'CHECKING…' : mintedNow ? 'MINTED' : settled.ok ? 'ALREADY EARNED' : 'FAILED'}</span></div>
+            <div style={{ fontSize: 14, fontWeight: 900 }}>{mintedNow ? `Added to ${duckName}’s profile` : settled?.ok ? `${duckName} already holds the #${rank} title` : settled ? 'The title could not be minted' : 'Checking your profile'}</div>
+            {mintedNow && settled?.tx && <a href={explorerTransactionUrl(settled.tx)} target="_blank" rel="noreferrer" style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: '#5B4AB8' }}>{shortenAddress(settled.tx)}</a>}
           </div>
         </div>
       )}

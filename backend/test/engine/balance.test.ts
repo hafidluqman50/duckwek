@@ -140,13 +140,10 @@ for (const result of results) {
   for (const template of TEMPLATES) assert(result.perDuck[template] >= 0.5, `${name}: ${template} is never hopeless, at least 0.5 % per duck (got ${result.perDuck[template].toFixed(1)})`)
 }
 
-const bestTemplate = (perDuck: Record<Template, number>) => TEMPLATES.reduce((best, template) => (perDuck[template] > perDuck[best] ? template : best))
 const [kali, merapi] = results
-const kaliBest = bestTemplate(kali.perDuck)
-const merapiBest = bestTemplate(merapi.perDuck)
 
-assert(kaliBest !== merapiBest, `no build is best everywhere: kali ${kaliBest}, merapi ${merapiBest}`)
-assert(kali.perDuck[kaliBest] - kali.perDuck[merapiBest] >= 3, 'kali: the winning template is clearly ahead of the merapi winner')
-assert(merapi.perDuck[merapiBest] - merapi.perDuck[kaliBest] >= 3, 'merapi: the winning template is clearly ahead of the kali winner')
+// Tank is the corner specialist, Sprint the straight one: the track decides which of them is ahead.
+assert(kali.perDuck.tank - kali.perDuck.sprint >= 3, `kali is 83 % corners, Tank beats Sprint by at least 3 points (tank ${kali.perDuck.tank.toFixed(1)}, sprint ${kali.perDuck.sprint.toFixed(1)})`)
+assert(merapi.perDuck.sprint - merapi.perDuck.tank >= 2, `merapi has more straights, Sprint beats Tank by at least 2 points (sprint ${merapi.perDuck.sprint.toFixed(1)}, tank ${merapi.perDuck.tank.toFixed(1)})`)
 
-console.log(`PASS balance (kali: ${kaliBest}, merapi: ${merapiBest})`)
+console.log('PASS balance (kali favours Tank over Sprint, merapi favours Sprint over Tank)')

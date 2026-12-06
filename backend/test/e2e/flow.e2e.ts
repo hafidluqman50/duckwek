@@ -127,7 +127,7 @@ async function main() {
     stats: statsFor(entrant.template as Template, entrant.partTypeId === null ? null : parts.find((part: any) => part.typeId === entrant.partTypeId)),
     build: '',
   }))
-  const replay = new Race({ raceId: grids[0].raceId, seed: startedEvent.args.seed, entrants, profile: kali.profile, laps: kali.laps })
+  const replay = new Race({ raceId: grids[0].raceId, seed: startedEvent.args.seed, entrants, profile: kali.profile, laps: kali.laps, segments: kali.segments })
   let differences = 0
   for (const tick of ticks) {
     replay.advanceTo(tick.n)

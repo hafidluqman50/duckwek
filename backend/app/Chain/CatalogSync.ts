@@ -82,7 +82,7 @@ async function syncTracks(): Promise<number> {
       closed,
       path,
       sectors: sectorsOf(path.length),
-      profile: profileOf(turns, lengthM),
+      profile: profileOf(segmentBytes),
       segments,
       layout_version: Number(track.version),
       layout_hash: keccak256(encodeAbiParameters([{ type: 'bytes' }, { type: 'uint16' }], [segments, laps])),

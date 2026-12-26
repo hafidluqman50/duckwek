@@ -10,8 +10,8 @@ export abstract class BaseController {
     if (error instanceof Exception) {
       response.status(error.statusCode).json({ status: false, message: error.message, data: error.data })
     } else {
-      console.error(error)
-      response.status(500).json({ status: false, message: (error as Error).message })
+      console.error('[api]', (error as any)?.shortMessage || (error as Error)?.name)
+      response.status(500).json({ status: false, message: 'Something went wrong, try again' })
     }
   }
 }

@@ -9,4 +9,5 @@ export interface ICreateOrder {
   fillBots?: boolean
   roomCode?: string
   partTypeId?: number
+  shownPrice?: string
 }

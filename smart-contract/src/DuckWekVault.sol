@@ -81,6 +81,7 @@ contract DuckWekVault is DuckWekRoles, EIP712, ReentrancyGuard {
     uint32 public constant MAX_PLAYERS = 200;
     uint16 public constant NO_PART = type(uint16).max;
     uint8 public constant MAX_EQUIPPED = 1;
+    uint256 public constant MIN_GASLESS_WITHDRAWAL = 10_000;
     uint256 public constant MIN_JOIN_PRICE = 10_000;
     uint256 public constant MAX_JOIN_PRICE = 1_000_000;
 
@@ -96,6 +97,7 @@ contract DuckWekVault is DuckWekRoles, EIP712, ReentrancyGuard {
     mapping(bytes32 => bool) public usedOrder;
     mapping(bytes32 => Room) public rooms;
     mapping(bytes32 => mapping(address => bool)) public joined;
+    mapping(bytes32 => mapping(uint256 => bool)) public licenseUsed;
     mapping(address => uint64) public sessionEnd;
     mapping(address => uint256) public sessionCap;
     mapping(address => uint256) public sessionSpent;
@@ -123,6 +125,7 @@ contract DuckWekVault is DuckWekRoles, EIP712, ReentrancyGuard {
     error TooManyParts();
     error BadPart(uint256 slot, uint16 typeId);
     error NoLicense(uint256 slot, uint16 typeId);
+    error LicenseInUse(uint256 licenseId);
     error PriceOutOfRange();
     error ZeroAddress();
     error TrackInactive();
@@ -132,6 +135,7 @@ contract DuckWekVault is DuckWekRoles, EIP712, ReentrancyGuard {
     error AlreadyJoined();
     error OrderUsed();
     error Insufficient();
+    error WithdrawalTooSmall();
 
     constructor(address owner_, address usdc_, address tracks_, address parts_, address treasury_)
         DuckWekRoles(owner_)
@@ -261,6 +265,8 @@ contract DuckWekVault is DuckWekRoles, EIP712, ReentrancyGuard {
         (address signer, ECDSA.RecoverError recoverError,) = ECDSA.tryRecover(digest, permit.v, permit.r, permit.s);
         if (recoverError != ECDSA.RecoverError.NoError || signer != payer) return;
 
+        if (usdc.allowance(payer, address(this)) != permit.value) return;
+
         sessionEnd[payer] = uint64(permit.deadline);
         sessionCap[payer] = permit.value;
         sessionSpent[payer] = 0;
@@ -279,6 +285,8 @@ contract DuckWekVault is DuckWekRoles, EIP712, ReentrancyGuard {
         nonReentrant
     {
         if (block.timestamp > withdrawal.deadline) revert Expired();
+
+        if (withdrawal.amount < MIN_GASLESS_WITHDRAWAL) revert WithdrawalTooSmall();
 
         if (usedNonce[withdrawal.owner][withdrawal.nonce]) revert NonceUsed();
 
@@ -324,8 +332,8 @@ contract DuckWekVault is DuckWekRoles, EIP712, ReentrancyGuard {
 
             if (rooms[order.roomKey].host != address(0)) revert RoomExists();
 
-            _checkLoadout(order.payer, order.loadout);
-            _split(tracks.ownerOf(order.ref), price, TRACK_CREATOR_BPS, order.kind);
+            _checkLoadout(order.roomKey, order.payer, order.loadout);
+            _split(tracks.ownerOf(order.ref), tracks.track(order.ref).platform, price, TRACK_CREATOR_BPS, order.kind);
             uint32 layoutVersion = tracks.versionOf(order.ref);
             rooms[order.roomKey] = Room(order.payer, uint64(order.ref), uint64(block.timestamp), 1, layoutVersion);
             joined[order.roomKey][order.payer] = true;
@@ -339,15 +347,17 @@ contract DuckWekVault is DuckWekRoles, EIP712, ReentrancyGuard {
 
             if (room.players >= MAX_PLAYERS) revert RoomFull();
 
-            _checkLoadout(order.payer, order.loadout);
-            _split(tracks.ownerOf(room.trackId), price, JOIN_CREATOR_BPS, order.kind);
+            _checkLoadout(order.roomKey, order.payer, order.loadout);
+            _split(
+                tracks.ownerOf(room.trackId), tracks.track(room.trackId).platform, price, JOIN_CREATOR_BPS, order.kind
+            );
             joined[order.roomKey][order.payer] = true;
             room.players += 1;
             _collect(order.payer, price);
             emit RoomJoined(order.roomKey, order.payer, price);
         } else {
             PartNFT.PartType memory partType = parts.partType(order.ref);
-            _split(partType.creator, price, PART_CREATOR_BPS, order.kind);
+            _split(partType.creator, partType.platform, price, PART_CREATOR_BPS, order.kind);
             _collect(order.payer, price);
             result = parts.mintLicense(order.payer, order.ref);
             emit PartPurchased(order.payer, order.ref, result, price);
@@ -366,7 +376,7 @@ contract DuckWekVault is DuckWekRoles, EIP712, ReentrancyGuard {
     // slither-disable-end timestamp
 
     // slither-disable-start calls-loop
-    function _checkLoadout(address payer, Loadout calldata loadout) internal view {
+    function _checkLoadout(bytes32 roomKey, address payer, Loadout calldata loadout) internal {
         if (loadout.template > 2) revert BadTemplate();
 
         uint256 equipped = 0;
@@ -378,7 +388,12 @@ contract DuckWekVault is DuckWekRoles, EIP712, ReentrancyGuard {
 
             if (typeId >= parts.typeCount() || parts.partType(typeId).slot != slot) revert BadPart(slot, typeId);
 
-            if (parts.licenseOf(payer, typeId) == 0) revert NoLicense(slot, typeId);
+            uint256 licenseId = parts.licenseOf(payer, typeId);
+            if (licenseId == 0) revert NoLicense(slot, typeId);
+
+            if (licenseUsed[roomKey][licenseId]) revert LicenseInUse(licenseId);
+
+            licenseUsed[roomKey][licenseId] = true;
         }
     }
     // slither-disable-end calls-loop
@@ -393,8 +408,8 @@ contract DuckWekVault is DuckWekRoles, EIP712, ReentrancyGuard {
         usdc.safeTransferFrom(payer, address(this), amount);
     }
 
-    function _split(address owner_, uint256 price, uint16 ownerBps, uint8 kind) internal {
-        if (owner_ == treasury) return _credit(treasury, price, kind);
+    function _split(address owner_, bool platform, uint256 price, uint16 ownerBps, uint8 kind) internal {
+        if (platform || owner_ == treasury) return _credit(treasury, price, kind);
 
         uint256 toOwner = (price * ownerBps) / BPS;
         _credit(owner_, toOwner, kind);

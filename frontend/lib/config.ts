@@ -1,6 +1,7 @@
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'
 export const CHAIN_ID = Number(process.env.NEXT_PUBLIC_CHAIN_ID || 10143)
 export const RPC_URL = process.env.NEXT_PUBLIC_RPC_URL || `${typeof window === 'undefined' ? '' : window.location.origin}/api/rpc`
+export const PUBLIC_RPC_URL = CHAIN_ID === 143 ? 'https://rpc.monad.xyz' : CHAIN_ID === 10143 ? 'https://testnet-rpc.monad.xyz' : RPC_URL
 export const EXPLORER_URL = process.env.NEXT_PUBLIC_EXPLORER_URL || 'https://testnet.monadvision.com'
 export const WC_PROJECT_ID = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID || 'duckwek-dev'
 export const APP_URL = process.env.NEXT_PUBLIC_APP_URL || ''
@@ -14,7 +15,7 @@ export interface SessionTerms {
 
 export const USDC_UNIT = BigInt(1_000_000)
 export const SESSION_LIMIT_MINIMUM = BigInt(1) * USDC_UNIT
-export const SESSION_LIMIT_MAXIMUM = BigInt(100_000) * USDC_UNIT
+export const SESSION_LIMIT_MAXIMUM = BigInt(100) * USDC_UNIT
 export const SESSION_DURATION_MINIMUM_SECONDS = 3600
 export const SESSION_DURATION_MAXIMUM_SECONDS = 2 * 24 * 3600
 export const DEFAULT_SESSION_TERMS: SessionTerms = { limit: BigInt(5) * USDC_UNIT, duration: 24 * 3600 }
@@ -42,13 +43,16 @@ export const formatDuration = (seconds: number) => {
 
 export const shortenAddress = (address?: string | null) => (address ? `${address.slice(0, 6)}…${address.slice(-4)}` : '')
 
+export const VAULT_ADDRESS = process.env.NEXT_PUBLIC_VAULT_ADDRESS || ''
+export const USDC_ADDRESS = process.env.NEXT_PUBLIC_USDC_ADDRESS || ''
+
 export const CONTRACTS: { name: string; address: string }[] = [
   { name: 'DuckWekRace', address: process.env.NEXT_PUBLIC_RACE_ADDRESS || '' },
-  { name: 'DuckWekVault', address: process.env.NEXT_PUBLIC_VAULT_ADDRESS || '' },
+  { name: 'DuckWekVault', address: VAULT_ADDRESS },
   { name: 'PartNFT', address: process.env.NEXT_PUBLIC_PART_ADDRESS || '' },
   { name: 'TrackNFT', address: process.env.NEXT_PUBLIC_TRACK_ADDRESS || '' },
   { name: 'Badge', address: process.env.NEXT_PUBLIC_BADGE_ADDRESS || '' },
-  { name: 'USDC', address: process.env.NEXT_PUBLIC_USDC_ADDRESS || '' },
+  { name: 'USDC', address: USDC_ADDRESS },
 ].filter((contract) => /^0x[0-9a-fA-F]{40}$/.test(contract.address))
 
 export const IS_MAINNET = CHAIN_ID === 143

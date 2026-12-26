@@ -6,7 +6,7 @@ import { DuckSvg } from '@/components/duck/DuckSvg'
 import { Button, Card, Kicker, Title, TrackThumb } from '@/components/ui/kit'
 import { buildTrackGeometry } from '@/lib/track'
 import { BILL_COLORS, BODY_COLORS, TEMPLATES, statDots, randomName, signedNumber, calculateDuckStats, type Duck, type Part, type Template, type Track } from '@/lib/types'
-import { explorerTransactionUrl } from '@/lib/config'
+import { explorerTransactionUrl, formatUsdc } from '@/lib/config'
 
 type Draft = Pick<Duck, 'name' | 'template' | 'bodyColor' | 'billColor' | 'cosmetics' | 'equippedPartTypeId'>
 
@@ -215,7 +215,7 @@ export function Garage({ draft, onEquip, onBuy, busy }: { draft: Draft; onEquip:
               {own ? (
                 <Button tone={on ? 'yellow' : 'lime'} height={42} fontSize={12} shadow={false} onClick={() => onEquip(part.typeId)} style={{ border: '3px solid #000', padding: '0 10px' }}>{on ? 'EQUIPPED' : 'Equip'}</Button>
               ) : (
-                <Button height={42} fontSize={14} disabled={busy} onClick={() => onBuy(part)} style={{ border: '3px solid #000', boxShadow: '0 4px 0 #000', padding: '0 12px' }}>{(Number(part.price) / 1e6).toFixed(0)} USDC</Button>
+                <Button height={42} fontSize={14} disabled={busy} onClick={() => onBuy(part)} style={{ border: '3px solid #000', boxShadow: '0 4px 0 #000', padding: '0 12px' }}>{formatUsdc(part.price)} USDC</Button>
               )}
             </div>
           )
@@ -230,7 +230,7 @@ export function Garage({ draft, onEquip, onBuy, busy }: { draft: Draft; onEquip:
   )
 }
 
-export function CreateRoom({ onCreate, busy }: { onCreate: (room: { name: string; trackId: number; maxDucks: number; fillBots: boolean }) => void; busy: boolean }) {
+export function CreateRoom({ onCreate, busy }: { onCreate: (room: { name: string; trackId: number; maxDucks: number; fillBots: boolean; shownPrice: string }) => void; busy: boolean }) {
   const { tracks } = useSession()
   const active = tracks.filter((track) => track.status === 'active' && track.id !== null)
   const [name, setName] = useState('GIK UGM Main Stage')
@@ -277,8 +277,8 @@ export function CreateRoom({ onCreate, busy }: { onCreate: (room: { name: string
         <span style={{ width: 50, height: 28, borderRadius: 999, border: '3px solid #000', background: bots ? '#FFC93C' : '#C9B8FF', position: 'relative' }}><span style={{ position: 'absolute', top: 2, left: bots ? 24 : 2, width: 18, height: 18, borderRadius: '50%', background: '#fff', border: '2px solid #000', transition: 'left .15s' }} /></span>
       </button>
       <div style={{ flex: 1 }} />
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 900 }}><span>Track rent · {selectedTrack?.name}</span><span>{selectedTrack ? (Number(selectedTrack.rentPrice) / 1e6).toFixed(2) : '1.00'} USDC</span></div>
-      <Button height={58} disabled={busy || !name.trim() || !selectedTrack} onClick={() => onCreate({ name: name.trim(), trackId, maxDucks: slots, fillBots: bots })}>Create room · {selectedTrack ? (Number(selectedTrack.rentPrice) / 1e6).toFixed(0) : 1} USDC</Button>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 900 }}><span>Track rent · {selectedTrack?.name}</span><span>{formatUsdc(selectedTrack?.rentPrice)} USDC</span></div>
+      <Button height={58} disabled={busy || !name.trim() || !selectedTrack} onClick={() => onCreate({ name: name.trim(), trackId, maxDucks: slots, fillBots: bots, shownPrice: selectedTrack!.rentPrice })}>Create room · {formatUsdc(selectedTrack?.rentPrice)} USDC</Button>
     </div>
   )
 }

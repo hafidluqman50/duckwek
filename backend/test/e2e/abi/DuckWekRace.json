@@ -402,6 +402,11 @@
             "internalType": "bytes32"
           }
         ]
+      },
+      {
+        "name": "joinGas",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "outputs": [],
@@ -422,6 +427,19 @@
         "name": "",
         "type": "bytes32",
         "internalType": "bytes32"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "minPlayers",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint16",
+        "internalType": "uint16"
       }
     ],
     "stateMutability": "view"
@@ -559,6 +577,19 @@
       }
     ],
     "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "setMinPlayers",
+    "inputs": [
+      {
+        "name": "value",
+        "type": "uint16",
+        "internalType": "uint16"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
   },
   {
     "type": "function",
@@ -766,6 +797,19 @@
             "internalType": "uint16[3]"
           }
         ]
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "MinPlayersSet",
+    "inputs": [
+      {
+        "name": "minPlayers",
+        "type": "uint16",
+        "indexed": false,
+        "internalType": "uint16"
       }
     ],
     "anonymous": false
@@ -985,7 +1029,17 @@
   },
   {
     "type": "error",
+    "name": "InvalidMinPlayers",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "LengthMismatch",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "NotEnoughGas",
     "inputs": []
   },
   {
@@ -1038,8 +1092,35 @@
   },
   {
     "type": "error",
+    "name": "TooFewPlayers",
+    "inputs": [
+      {
+        "name": "paidPlayers",
+        "type": "uint16",
+        "internalType": "uint16"
+      }
+    ]
+  },
+  {
+    "type": "error",
     "name": "WrongOrder",
     "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "WrongPlayerCount",
+    "inputs": [
+      {
+        "name": "paidPlayers",
+        "type": "uint16",
+        "internalType": "uint16"
+      },
+      {
+        "name": "fieldSize",
+        "type": "uint16",
+        "internalType": "uint16"
+      }
+    ]
   },
   {
     "type": "error",

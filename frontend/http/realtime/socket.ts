@@ -18,7 +18,7 @@ export function getSocket(): Socket {
 export function authSocket(): void {
   const token = tokenStore.get()
 
-  if (token && socket?.connected) socket.emit('auth', { token })
+  if (socket?.connected) socket.emit('auth', { token })
 }
 
 export function watchRoom(code: string, handlers: Record<string, (message: any) => void>): () => void {

@@ -255,7 +255,7 @@ contract RenderersTest is DuckWekBase {
         orders[0] = DuckWekVault.Order(alice, 2, 0, keccak256("WEK-RACE"), _empty(), TICKET, 1);
         permits[0] = _permit(aliceKey, CAP, block.timestamp + 1 days);
         vm.prank(operator);
-        race.joinBatch(roomId, orders, permits);
+        race.joinBatch(roomId, orders, permits, JOIN_GAS);
         vm.prank(operator);
         race.start(roomId, 2, bytes32(0), bytes32(0));
         address[3] memory podium = [host, alice, address(0)];

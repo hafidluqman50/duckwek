@@ -22,15 +22,21 @@ paths:
   /api/auth/nonce:
     post:
       tags: [Auth]
-      summary: The session permit (EIP-712 typed data) the wallet signs once; the cap (USDC base units, 1 to 100000 USDC) and the duration (seconds, 1 hour to 2 days) are chosen by the player, defaults 5 USDC and 24 hours
+      summary: The session permit (EIP-712 typed data) the wallet signs once; the cap (USDC base units, 1 to 100 USDC) and the duration (seconds, 1 hour to 2 days) are chosen by the player, defaults 5 USDC and 24 hours
       requestBody: { content: { application/json: { schema: { type: object, properties: { address: { type: string }, limit: { type: string, example: '10000000' }, duration: { type: integer, example: 86400 } } } } } }
       responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Envelope' } } } } }
   /api/auth/verify:
     post:
       tags: [Auth]
-      summary: Verify the signed permit, start the session, return a JWT that lives as long as the session
-      requestBody: { content: { application/json: { schema: { type: object, properties: { address: { type: string }, signature: { type: string } } } } } }
+      summary: Verify the signed permit, start the session, return a JWT that lives as long as the session; requestId comes from /api/auth/nonce
+      requestBody: { content: { application/json: { schema: { type: object, properties: { address: { type: string }, signature: { type: string }, requestId: { type: string } } } } } }
       responses: { '200': { description: OK } , '401': { description: Bad signature } }
+  /api/auth/sign-out:
+    post:
+      tags: [Auth]
+      security: [{ bearer: [] }]
+      summary: End the session on the server; no new order can be paid under it
+      responses: { '200': { description: OK } }
   /api/me:
     get:
       tags: [Profile]
@@ -77,7 +83,8 @@ paths:
                 fillBots: { type: boolean }
                 roomCode: { type: string, example: WEK-7Q2 }
                 partTypeId: { type: integer }
-      responses: { '200': { description: 'tx hash, label and amount (or alreadyIn for a room the player is in)' }, '400': { description: Payment failed on-chain }, '401': { description: Session ended or spending limit reached, connect again } }
+                shownPrice: { type: string, example: '1000000', description: 'price the player saw, USDC base units (create_room and join_room); a higher price is refused with 409' }
+      responses: { '200': { description: 'tx hash, label and amount (or alreadyIn for a room the player is in)' }, '400': { description: Payment failed on-chain }, '401': { description: Session ended or spending limit reached, connect again }, '409': { description: Price changed or an earlier payment is still being confirmed }, '429': { description: Too many requests } }
   /api/rooms/{code}:
     get:
       tags: [Rooms]
@@ -100,6 +107,6 @@ paths:
       parameters: [{ in: path, name: code, required: true, schema: { type: string } }]
       responses: { '200': { description: OK }, '403': { description: Not host } }
   /api/withdraw/prepare:
-    post: { tags: [Withdraw], security: [{ bearer: [] }], summary: Typed data to withdraw vault earnings, responses: { '200': { description: OK } } }
+    post: { tags: [Withdraw], security: [{ bearer: [] }], summary: Typed data to withdraw vault earnings (minimum 0.01 USDC), responses: { '200': { description: OK } } }
   /api/withdraw/submit:
     post: { tags: [Withdraw], security: [{ bearer: [] }], summary: Relayer submits the signed withdrawal, responses: { '200': { description: OK } } }

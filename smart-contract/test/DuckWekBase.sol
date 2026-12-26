@@ -13,6 +13,8 @@ import {TrackRenderer} from "../src/render/TrackRenderer.sol";
 import {BadgeRenderer} from "../src/render/BadgeRenderer.sol";
 
 abstract contract DuckWekBase is Test {
+    uint256 constant JOIN_GAS = 500_000;
+
     uint96 constant ONE = 1_000_000;
     uint256 constant TICKET = 100_000;
     uint256 constant CAP = 5_000_000;

@@ -6,6 +6,7 @@ import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import {SignatureChecker} from "@openzeppelin/contracts/utils/cryptography/SignatureChecker.sol";
 import {DuckWekRoles} from "./DuckWekRoles.sol";
 import {SegmentLib} from "./render/SegmentLib.sol";
+import {SvgLib} from "./render/SvgLib.sol";
 import {ITrackRenderer, IRender, ITrackNames} from "./render/IRender.sol";
 
 contract TrackNFT is ERC721, EIP712, DuckWekRoles, ITrackNames {
@@ -38,13 +39,16 @@ contract TrackNFT is ERC721, EIP712, DuckWekRoles, ITrackNames {
     mapping(uint256 => Track) internal _tracks;
     mapping(uint256 => mapping(uint32 => Layout)) internal _layouts;
     mapping(address => mapping(uint256 => bool)) public usedNonce;
+    mapping(uint256 trackId => bool) public blocked;
     uint256 public nextId = 1;
+    uint96 public minRent = 100_000;
     ITrackRenderer public renderer;
     bool public rendererLocked;
 
     event TrackCreated(uint256 indexed id, address indexed creator, bool platform, uint96 rent, uint16 laps);
     event LayoutPublished(uint256 indexed id, uint32 indexed version, uint16 laps, bytes32 layoutHash);
     event RentSet(uint256 indexed id, uint96 rent);
+    event MinRentSet(uint96 minRent);
     event TrackActive(uint256 indexed id, bool active);
     event RendererSet(address renderer);
     event RendererLockedSet();
@@ -60,6 +64,8 @@ contract TrackNFT is ERC721, EIP712, DuckWekRoles, ITrackNames {
     error PlatformRentFixed();
     error RendererIsLocked();
     error NoRenderer();
+    error Blocked(uint256 trackId);
+    error RentTooLow(uint96 minRent);
 
     constructor(address owner_) ERC721("DuckWek Track", "WEKTRACK") EIP712("DuckWekTrack", "1") DuckWekRoles(owner_) {}
 
@@ -144,6 +150,10 @@ contract TrackNFT is ERC721, EIP712, DuckWekRoles, ITrackNames {
     ) internal returns (uint256 trackId) {
         if (bytes(name).length == 0 || bytes(name).length > MAX_NAME) revert BadName();
 
+        if (!SvgLib.isPrintable(name)) revert BadName();
+
+        if (!platform && rent < minRent) revert RentTooLow(minRent);
+
         if (laps == 0 || laps > MAX_LAPS) revert BadLaps();
 
         SegmentLib.validate(segments);
@@ -207,6 +217,8 @@ contract TrackNFT is ERC721, EIP712, DuckWekRoles, ITrackNames {
         Track storage currentTrack = _tracks[trackId];
         if (currentTrack.platform) revert PlatformRentFixed();
 
+        if (rent < minRent) revert RentTooLow(minRent);
+
         currentTrack.rent = rent;
         emit RentSet(trackId, rent);
     }
@@ -215,8 +227,16 @@ contract TrackNFT is ERC721, EIP712, DuckWekRoles, ITrackNames {
         address holder = ownerOf(trackId);
         if (msg.sender != holder && msg.sender != owner()) revert NotAllowed();
 
+        if (msg.sender == owner()) blocked[trackId] = !active;
+        else if (active && blocked[trackId]) revert Blocked(trackId);
+
         _tracks[trackId].active = active;
         emit TrackActive(trackId, active);
+    }
+
+    function setMinRent(uint96 value) external onlyOwner {
+        minRent = value;
+        emit MinRentSet(value);
     }
 
     // ─── Art ───

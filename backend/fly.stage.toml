@@ -6,6 +6,8 @@
 #   fly machine stop -a duckwek-stage-api <id>    (stop it right after a test session)
 app = "duckwek-stage-api"
 primary_region = "sin"
+kill_signal = "SIGTERM"
+kill_timeout = 300
 
 [build]
 

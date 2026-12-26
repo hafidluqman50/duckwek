@@ -10,11 +10,12 @@ const STRUCTS = [
 export const raceAbi = parseAbi([
   ...STRUCTS,
   'function createRoom(Order o, Permit p) returns (uint256 id)',
-  'function joinBatch(uint256 roomId, Order[] os, Permit[] ps)',
+  'function joinBatch(uint256 roomId, Order[] os, Permit[] ps, uint256 joinGas)',
   'function start(uint256 roomId, uint16 players, bytes32 participantsRoot, bytes32 engineVersion)',
   'function tick(uint256 roomId)',
   'function finalize(uint256 roomId, bytes32 standingRoot, address[3] podium)',
   'function isOperator(address) view returns (bool)',
+  'function rooms(uint256) view returns (uint8 status, uint64 trackId, uint32 startBlock, uint32 endBlock, uint16 players, bytes32 standingRoot, bytes32 seed)',
   'function achieved(address) view returns (uint8)',
   'event RoomCreated(uint256 indexed roomId, bytes32 indexed roomKey, address indexed host, uint64 trackId, uint32 layoutVersion, uint256 paid)',
   'event Joined(uint256 indexed roomId, address indexed player, Loadout loadout)',
@@ -31,6 +32,7 @@ export const vaultAbi = parseAbi([
   'function spend(Order o) returns (uint256)',
   'function withdrawWithSig(Withdrawal w, bytes sig)',
   'function available(address) view returns (uint256)',
+  'function rooms(bytes32) view returns (address host, uint64 trackId, uint64 createdAt, uint32 players, uint32 layoutVersion)',
   'function welcomeEnabled() view returns (bool)',
   'function priceOf(uint8 kind, uint256 ref) view returns (uint256)',
   'function sessionEnd(address) view returns (uint64)',
@@ -57,6 +59,8 @@ export const vaultAbi = parseAbi([
   'error BadPart(uint256 slot, uint16 typeId)',
   'error NoLicense(uint256 slot, uint16 typeId)',
   'error PriceOutOfRange()',
+  'error LicenseInUse(uint256 licenseId)',
+  'error WithdrawalTooSmall()',
 ])
 
 export const usdcAbi = parseAbi([

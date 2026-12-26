@@ -34,7 +34,7 @@ export function Splash({ invite, onStart }: { invite: RoomState | null; onStart:
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, background: 'rgba(255,255,255,0.35)', border: '3px solid #1E1446', borderRadius: 16, padding: '10px 12px', fontSize: 13, fontWeight: 800 }}>
         <div>1 · Connect a wallet</div>
-        <div>{invite ? '2 · Join the room · 0.10 USDC ticket' : '2 · Join a room with a code, or host one'}</div>
+        <div>{invite ? `2 · Join the room · ${formatUsdc(invite.ticketPrice)} USDC ticket` : '2 · Join a room with a code, or host one'}</div>
         <div>3 · Meet your duck, then race</div>
       </div>
       <Button height={64} fontSize={20} onClick={() => { sound.unlock(); onStart() }}>Connect to play</Button>
@@ -181,11 +181,11 @@ export function JoinTicket({ room, hasDuck, duckName, onPay, busy }: { room: Roo
         <Row label="Racers" value={`${room.count} / ${room.maxDucks}`} />
         <Row label="Your duck" value={hasDuck ? duckName : 'You meet it next'} />
         <div style={{ height: 2, background: '#E6E0FF' }} />
-        <Row label="Race ticket" value="0.10 USDC" large />
+        <Row label="Race ticket" value={`${formatUsdc(room.ticketPrice)} USDC`} large />
         <div style={{ fontSize: 11, fontWeight: 700 }}>Valid for every race in this room. No prize pool — titles are won, never bought.</div>
       </Card>
       <div style={{ flex: 1 }} />
-      <Button height={60} onClick={onPay} disabled={busy}>Join · 0.10 USDC</Button>
+      <Button height={60} onClick={onPay} disabled={busy}>Join · {formatUsdc(room.ticketPrice)} USDC</Button>
     </div>
   )
 }

@@ -7,14 +7,16 @@ import { useConnectModal } from '@rainbow-me/rainbowkit'
 import { privateKeyToAccount } from 'viem/accounts'
 import type { Hex } from 'viem'
 import { tokenStore, ApiError } from '@/http/client'
-import { fetchNonce, verifySignature } from '@/http/auth/authApi'
+import { endSession, fetchNonce, verifySignature } from '@/http/auth/authApi'
 import { fetchMe, prepareWithdraw, submitWithdraw } from '@/http/profile/profileApi'
 import { fetchParts, fetchTracks } from '@/http/catalog/catalogApi'
 import { createOrder, type OrderBody, type OrderResult } from '@/http/orders/ordersApi'
+import { authSocket } from '@/http/realtime/socket'
+import { assertSessionPermit, assertWithdrawal } from '@/lib/sessionCheck'
 import { openPasskeyWallet, deviceWallet } from '@/lib/passkey'
 import { appChain } from '@/lib/wagmi'
 import { sound } from '@/lib/sound'
-import { formatUsdc, formatDuration, IS_MAINNET, DEFAULT_SESSION_TERMS, type SessionTerms } from '@/lib/config'
+import { CHAIN_ID, USDC_ADDRESS, VAULT_ADDRESS, formatUsdc, formatDuration, IS_MAINNET, DEFAULT_SESSION_TERMS, type SessionTerms } from '@/lib/config'
 import type { Me, Part, Track } from '@/lib/types'
 
 type SignerKind = 'wallet' | 'passkey' | 'device'
@@ -80,6 +82,7 @@ const BIG_NUMBER_KEYS = ['value', 'nonce', 'deadline', 'amount', 'ref']
 const reviveBigNumbers = (typedData: any) => JSON.parse(JSON.stringify(typedData), (key, value) => (BIG_NUMBER_KEYS.includes(key) && typeof value === 'string' && /^\d+$/.test(value) ? BigInt(value) : value))
 const SIGNER_KEY = 'duckwek.signer'
 const PASSKEY_SESSION_KEY = 'duckwek.pk'
+const CLOCK_TOLERANCE_SECONDS = 300
 const WALLET_SETTLE_TIMEOUT_MILLISECONDS = 8000
 const WALLET_DISCONNECT_TIMEOUT_MILLISECONDS = 3000
 
@@ -199,10 +202,14 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     sheetStatus({ status: 'pending' })
 
     try {
-      const { session } = await fetchNonce(signingSigner.address, terms.limit, terms.duration)
+      const { session, requestId } = await fetchNonce(signingSigner.address, terms.limit, terms.duration)
+      const maxDeadline = Math.floor(Date.now() / 1000) + terms.duration + CLOCK_TOLERANCE_SECONDS
+
+      assertSessionPermit(session, { owner: signingSigner.address, spender: VAULT_ADDRESS, token: USDC_ADDRESS, chainId: CHAIN_ID, value: terms.limit, maxDeadline })
+
       const cancelled = new Promise<never>((_, reject) => { signCancel.current = () => reject(new Error('cancelled')) })
       const signature = await Promise.race([signingSigner.signTypedData(session), cancelled])
-      const verification = await verifySignature(signingSigner.address, signature)
+      const verification = await verifySignature(signingSigner.address, signature, requestId)
 
       tokenStore.set(verification.token)
       localStorage.setItem(SIGNER_KEY, signingSigner.kind)
@@ -323,6 +330,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         say((error as Error).message, 3000)
       }
 
+      if (error instanceof ApiError && error.status === 409 && body.kind === 'create_room') fetchTracks().then(setTracks).catch(() => undefined)
+
       if (error instanceof ApiError && error.status === 401) {
         tokenStore.set(null)
         setMe(null)
@@ -338,6 +347,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
     try {
       const preparation = await prepareWithdraw()
+
+      assertWithdrawal(preparation.typedData, { owner: signer.address, amount: BigInt(preparation.withdrawal.amount), vault: VAULT_ADDRESS, chainId: CHAIN_ID })
 
       await askSheet({ title: 'Withdraw earnings', rows: [{ label: 'Amount', value: `${formatUsdc(preparation.withdrawal.amount)} USDC` }, { label: 'To', value: 'Your wallet' }, { label: 'Network fee', value: '0 · sponsored' }], pendingLabel: 'Relayer submitting…', doneLabel: 'Withdrawn', walletLabel: signer.label })
       sheetStatus({ status: 'pending' })
@@ -370,7 +381,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, [config, disconnectAsync])
 
   const signOut = useCallback(() => {
+    if (tokenStore.get()) endSession().catch((error) => console.warn('[session] sign-out', (error as Error).message))
+
     tokenStore.set(null)
+    authSocket()
     localStorage.removeItem(SIGNER_KEY)
     sessionStorage.removeItem(PASSKEY_SESSION_KEY)
     setStoredSignerKind(null)

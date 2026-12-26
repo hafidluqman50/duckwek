@@ -9,7 +9,7 @@ export type LivePhase = 'idle' | 'countdown' | 'race' | 'photo' | 'result'
 
 export interface Hatched { address: string }
 
-export function useRoomLive(code: string | null, options: { photoMs?: number } = {}) {
+export function useRoomLive(code: string | null, options: { photoMs?: number; onAborted?: () => void } = {}) {
   const [room, setRoom] = useState<RoomState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [grid, setGrid] = useState<Grid | null>(null)
@@ -25,6 +25,7 @@ export function useRoomLive(code: string | null, options: { photoMs?: number } =
   const lastTickAt = useRef(0)
   const eventCounter = useRef(0)
   const photoMs = options.photoMs ?? 2600
+  const onAborted = useRef(options.onAborted)
 
   const [seenCode, setSeenCode] = useState(code)
 
@@ -41,6 +42,10 @@ export function useRoomLive(code: string | null, options: { photoMs?: number } =
     setCountdown(0)
     setPhase('idle')
   }
+
+  useEffect(() => {
+    onAborted.current = options.onAborted
+  }, [options.onAborted])
 
   useEffect(() => {
     if (!code) return
@@ -65,6 +70,7 @@ export function useRoomLive(code: string | null, options: { photoMs?: number } =
         setPhase('idle')
         setGrid(null)
         setCountdown(0)
+        onAborted.current?.()
       },
       'race:countdown': (payload: { n: number }) => setCountdown(payload.n),
       'race:go': () => {

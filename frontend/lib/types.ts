@@ -84,6 +84,7 @@ export interface RoomState {
   status: string
   players: RoomPlayer[]
   count: number
+  ticketPrice: string
   lastResult?: RaceResult | null
 }
 

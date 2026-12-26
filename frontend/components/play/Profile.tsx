@@ -233,7 +233,7 @@ export function Garage({ draft, onEquip, onBuy, busy }: { draft: Draft; onEquip:
 export function CreateRoom({ onCreate, busy }: { onCreate: (room: { name: string; trackId: number; maxDucks: number; fillBots: boolean; shownPrice: string }) => void; busy: boolean }) {
   const { tracks } = useSession()
   const active = tracks.filter((track) => track.status === 'active' && track.id !== null)
-  const [name, setName] = useState('GIK UGM Main Stage')
+  const [name, setName] = useState('')
   const [trackId, setTrackId] = useState<number>(active.find((track) => track.slug === 'merapi-ring')?.id ?? active[0]?.id ?? 2)
   const [slots, setSlots] = useState(50)
   const [bots, setBots] = useState(true)
@@ -245,7 +245,7 @@ export function CreateRoom({ onCreate, busy }: { onCreate: (room: { name: string
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 10, paddingBottom: 4 }}>
         <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11, fontWeight: 900, letterSpacing: 1 }}>
           ROOM NAME
-          <input value={name} maxLength={40} onChange={(event) => setName(event.target.value)} style={{ height: 46, boxSizing: 'border-box', padding: '0 12px', border: '4px solid #000', borderRadius: 14, fontSize: 16, fontWeight: 800, color: '#1E1446', background: '#fff' }} />
+          <input value={name} maxLength={40} placeholder="Name your room" onChange={(event) => setName(event.target.value)} style={{ height: 46, boxSizing: 'border-box', padding: '0 12px', border: '4px solid #000', borderRadius: 14, fontSize: 16, fontWeight: 800, color: '#1E1446', background: '#fff' }} />
         </label>
         <div style={{ fontSize: 11, fontWeight: 900, letterSpacing: 1 }}>PICK A TRACK</div>
         {active.map((track) => {

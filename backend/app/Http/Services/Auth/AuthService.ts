@@ -21,17 +21,19 @@ export class AuthService {
     return { owner: owner as Address, spender: addresses.vault, value: sessionCap, nonce: permitNonce, deadline }
   }
 
-  public async nonce(nonceInput: AuthNonceDTO): Promise<{ session: unknown }> {
+  public async nonce(nonceInput: AuthNonceDTO): Promise<{ session: unknown; requestId: string }> {
     const permitNonce = (await publicClient.readContract({ address: addresses.usdc, abi: usdcAbi, functionName: 'nonces', args: [nonceInput.address as Address] })) as bigint
     const deadline = BigInt(Math.floor(Date.now() / 1000) + nonceInput.duration)
 
-    await this.authNonceRepository.create(nonceInput.address, crypto.randomBytes(12).toString('hex'), 10 * 60_000, { permit_nonce: permitNonce.toString(), deadline: deadline.toString(), session_cap: nonceInput.limit.toString() })
+    const requestId = crypto.randomBytes(12).toString('hex')
 
-    return { session: jsonify({ domain: usdcDomain(), types: permitTypes, primaryType: 'Permit', message: this.message(nonceInput.address, permitNonce, deadline, nonceInput.limit) }) }
+    await this.authNonceRepository.create(nonceInput.address, requestId, 10 * 60_000, { permit_nonce: permitNonce.toString(), deadline: deadline.toString(), session_cap: nonceInput.limit.toString() })
+
+    return { requestId, session: jsonify({ domain: usdcDomain(), types: permitTypes, primaryType: 'Permit', message: this.message(nonceInput.address, permitNonce, deadline, nonceInput.limit) }) }
   }
 
   public async verify(verifyInput: AuthVerifyDTO) {
-    const authNonce = await this.authNonceRepository.latestValid(verifyInput.address)
+    const authNonce = await this.authNonceRepository.byRequest(verifyInput.address, verifyInput.requestId)
 
     if (!authNonce || authNonce.permit_nonce === null || authNonce.deadline === null) throw new UnauthorizedException('Sign-in expired, try again')
 
@@ -46,11 +48,17 @@ export class AuthService {
 
     if (!signatureMatches) throw new UnauthorizedException('Signature does not match this wallet')
 
+    if (await this.authNonceRepository.alreadySignedIn(authNonce)) throw new UnauthorizedException('This sign-in was already used, sign again')
+
     await this.authNonceRepository.startSession(authNonce, verifyInput.signature)
     const { created } = await this.playerRepository.findOrCreate(verifyInput.address)
     const secondsLeft = Math.max(1, Number(authNonce.deadline) - Math.floor(Date.now() / 1000))
-    const token = jwt.sign({ address: verifyInput.address }, env.jwtSecret, { expiresIn: secondsLeft })
+    const token = jwt.sign({ address: verifyInput.address, chainId: env.chainId, sessionId: authNonce.id }, env.jwtSecret, { expiresIn: secondsLeft })
 
     return { token, address: verifyInput.address, isNew: created }
+  }
+
+  public async signOut(address: string, sessionId: number): Promise<void> {
+    await this.authNonceRepository.endSession(address, sessionId)
   }
 }

@@ -6,6 +6,8 @@ import { NotFoundException } from '@Exceptions/NotFoundException'
 import { ForbiddenException } from '@Exceptions/ForbiddenException'
 import { ConflictException } from '@Exceptions/ConflictException'
 import { Room } from '@Models/Room'
+import { chainPrice } from '@Chain/Prices'
+import { KIND } from '@Chain/TypedData'
 import { roomEvents } from './RoomEvents'
 
 export interface PublicPlayer {
@@ -30,6 +32,7 @@ export interface RoomState {
   status: string
   players: PublicPlayer[]
   count: number
+  ticketPrice: string
 }
 
 export class RoomService {
@@ -72,6 +75,7 @@ export class RoomService {
         host: player.address === room.host,
       })),
       count: players.length,
+      ticketPrice: String(await chainPrice(KIND.join_room, 0n)),
     }
   }
 

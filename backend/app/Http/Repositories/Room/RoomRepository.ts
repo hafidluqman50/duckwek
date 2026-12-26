@@ -7,6 +7,14 @@ export class RoomRepository {
     return Room.findOne({ where: { code }, include: [{ model: Track, as: 'track' }] })
   }
 
+  public async byId(id: number): Promise<Room | null> {
+    return Room.findByPk(id)
+  }
+
+  public async interrupted(): Promise<Room[]> {
+    return Room.findAll({ where: { status: ['grid', 'race'] } })
+  }
+
   public async codeTaken(code: string): Promise<boolean> {
     return (await Room.count({ where: { code } })) > 0
   }

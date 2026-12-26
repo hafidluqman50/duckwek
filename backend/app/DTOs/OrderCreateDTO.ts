@@ -9,6 +9,7 @@ export class OrderCreateDTO {
   public fillBots: boolean
   public roomCode: string | null
   public partTypeId: number | null
+  public shownPrice: bigint | null
 
   constructor(input: ICreateOrder) {
     this.payer = input.payer.toLowerCase() as `0x${string}`
@@ -19,5 +20,6 @@ export class OrderCreateDTO {
     this.fillBots = input.fillBots ?? true
     this.roomCode = input.roomCode ? input.roomCode.toUpperCase() : null
     this.partTypeId = input.partTypeId ?? null
+    this.shownPrice = input.shownPrice === undefined ? null : BigInt(input.shownPrice)
   }
 }

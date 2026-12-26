@@ -1,6 +1,8 @@
 # fly launch --no-deploy --copy-config && fly secrets set ... && fly deploy
 app = "duckwek-api"
 primary_region = "sin"
+kill_signal = "SIGTERM"
+kill_timeout = 300
 
 [build]
 

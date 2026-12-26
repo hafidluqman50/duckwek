@@ -33,7 +33,7 @@ async function main() {
   const player = privateKeyToAccount(generatePrivateKey())
   const payer = player.address
 
-  for (const body of [{ limit: '0' }, { limit: '500000' }, { limit: '100000000001' }, { limit: 'abc' }, { duration: 3599 }, { duration: 172801 }]) {
+  for (const body of [{ limit: '0' }, { limit: '500000' }, { limit: '100000001' }, { limit: 'abc' }, { duration: 3599 }, { duration: 172801 }]) {
     let rejected = false
 
     try {

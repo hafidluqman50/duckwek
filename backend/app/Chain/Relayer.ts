@@ -1,4 +1,4 @@
-import { decodeErrorResult, encodeFunctionData, parseEventLogs, parseSignature, type Abi, type Address, type Hex } from 'viem'
+import { decodeErrorResult, encodeFunctionData, keccak256, parseEventLogs, parseSignature, type Abi, type Address, type Hex } from 'viem'
 import { env } from '@config/env'
 import { addresses, operator, publicClient, sendClient, txUrl } from './Contracts'
 import { raceAbi, vaultAbi } from './abis'
@@ -10,6 +10,13 @@ export interface TxResult {
   gasUsed: bigint
   logs: any[]
 }
+
+export interface SignedTransaction {
+  hash: Hex
+  nonce: number
+}
+
+export type OnSigned = (signed: SignedTransaction) => Promise<void>
 
 export interface TickResult {
   step: number
@@ -53,6 +60,8 @@ export const toPermitArg = (value: bigint, deadline: bigint, signature: Hex): Pe
 
 const GAS_MARGIN = 110n
 const JOIN_BATCH_EXTRA_GAS = 60_000n
+const JOIN_GAS_MARGIN = 120n
+const MAX_JOIN_GAS = 1_000_000n
 const FEES = { maxFeePerGas: 150_000_000_000n, maxPriorityFeePerGas: 2_000_000_000n }
 
 export const revertReason = (data: Hex): string => {
@@ -62,6 +71,34 @@ export const revertReason = (data: Hex): string => {
     return 'reverted'
   }
 }
+
+export class UnknownOutcomeError extends Error {
+  constructor(public hash: Hex) {
+    super('The network did not confirm in time')
+  }
+}
+
+const CONFIRM_TIMEOUT_MS = 20_000
+const CONFIRM_POLL_MS = 400
+const SYNC_TIMEOUT_CODE = 4
+const FINISHED_STATUS = 3
+const OPEN_STATUS = 1
+
+const rpcCodeOf = (error: unknown): number | null => {
+  for (let current = error as any; current; current = current.cause) if (typeof current.code === 'number') return current.code
+
+  return null
+}
+
+const isSuccess = (receipt: any): boolean => receipt.status === '0x1' || receipt.status === 'success'
+
+const toTxResult = (receipt: any): TxResult => ({
+  hash: receipt.transactionHash as Hex,
+  url: txUrl(receipt.transactionHash),
+  blockNumber: Number(receipt.blockNumber),
+  gasUsed: BigInt(receipt.gasUsed),
+  logs: (receipt.logs || []) as any[],
+})
 
 class Relayer {
   private nonce: number | null = null
@@ -82,20 +119,17 @@ class Relayer {
     this.nonce = null
   }
 
-  private async sendTx(to: Address, data: Hex, gas: bigint) {
+  private async sendTx(to: Address, data: Hex, gas: bigint, onSigned?: OnSigned): Promise<{ succeeded: boolean; transaction: TxResult }> {
     const nonce = await this.takeNonce()
 
     try {
       const raw = await operator.signTransaction({ type: 'eip1559', chainId: env.chainId, to, data, gas, nonce, value: 0n, ...FEES } as any)
-      const receipt: any = await sendClient.request({ method: 'eth_sendRawTransactionSync', params: [raw] } as any)
 
-      return {
-        transactionHash: receipt.transactionHash as Hex,
-        status: receipt.status === '0x1' || receipt.status === 'success' ? 'success' : 'reverted',
-        blockNumber: BigInt(receipt.blockNumber),
-        gasUsed: BigInt(receipt.gasUsed),
-        logs: (receipt.logs || []) as any[],
-      }
+      if (onSigned) await onSigned({ hash: keccak256(raw as Hex), nonce })
+
+      const receipt = await this.sendAndConfirm(raw as Hex)
+
+      return { succeeded: isSuccess(receipt), transaction: toTxResult(receipt) }
     } catch (error) {
       this.resync()
 
@@ -103,26 +137,71 @@ class Relayer {
     }
   }
 
-  async write(label: string, to: Address, abi: Abi, functionName: string, args: unknown[], extraGas = 0n): Promise<TxResult> {
+  private async sendAndConfirm(raw: Hex): Promise<any> {
+    try {
+      const receipt = await sendClient.request({ method: 'eth_sendRawTransactionSync', params: [raw] } as any)
+
+      return receipt ?? (await this.waitForReceipt(keccak256(raw)))
+    } catch (error) {
+      const code = rpcCodeOf(error)
+
+      if (error instanceof UnknownOutcomeError || (code !== null && code !== SYNC_TIMEOUT_CODE)) throw error
+
+      return this.waitForReceipt(keccak256(raw))
+    }
+  }
+
+  private async waitForReceipt(hash: Hex): Promise<any> {
+    const startedAt = Date.now()
+
+    while (Date.now() - startedAt < CONFIRM_TIMEOUT_MS) {
+      const receipt = await sendClient.request({ method: 'eth_getTransactionReceipt', params: [hash] } as any).catch(() => null)
+
+      if (receipt) return receipt
+
+      await new Promise((resolve) => setTimeout(resolve, CONFIRM_POLL_MS))
+    }
+
+    throw new UnknownOutcomeError(hash)
+  }
+
+  async findTransaction(hash: Hex): Promise<{ succeeded: boolean; transaction: TxResult } | null> {
+    const receipt = await publicClient.request({ method: 'eth_getTransactionReceipt', params: [hash] } as any)
+
+    return receipt ? { succeeded: isSuccess(receipt), transaction: toTxResult(receipt) } : null
+  }
+
+  async isNonceSpent(nonce: number): Promise<boolean> {
+    return (await publicClient.getTransactionCount({ address: operator.address, blockTag: 'latest' })) > nonce
+  }
+
+  async write(label: string, to: Address, abi: Abi, functionName: string, args: unknown[], options: { extraGas?: bigint; onSigned?: OnSigned } = {}): Promise<TxResult> {
     let lastError: unknown
 
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         await publicClient.simulateContract({ account: operator, address: to, abi, functionName, args, ...FEES } as any)
         const estimatedGas = await publicClient.estimateContractGas({ account: operator, address: to, abi, functionName, args, ...FEES } as any)
-        const receipt: any = await this.sendTx(to, encodeFunctionData({ abi, functionName, args } as any), (estimatedGas * GAS_MARGIN) / 100n + extraGas)
+        const { succeeded, transaction } = await this.sendTx(to, encodeFunctionData({ abi, functionName, args } as any), (estimatedGas * GAS_MARGIN) / 100n + (options.extraGas ?? 0n), options.onSigned)
 
-        if (receipt.status !== 'success') throw new Error(`reverted ${receipt.transactionHash}`)
+        if (!succeeded) throw new Error(`reverted ${transaction.hash}`)
 
-        console.log(`[chain] ${label} ok ${receipt.transactionHash} gas=${receipt.gasUsed}`)
+        console.log(`[chain] ${label} ok ${transaction.hash} gas=${transaction.gasUsed}`)
 
-        return { hash: receipt.transactionHash, url: txUrl(receipt.transactionHash), blockNumber: Number(receipt.blockNumber), gasUsed: receipt.gasUsed, logs: receipt.logs }
+        return transaction
       } catch (error) {
         lastError = error
+
+        if (error instanceof UnknownOutcomeError) {
+          console.error(`[chain] ${label} outcome unknown ${error.hash}`)
+
+          break
+        }
+
         const message = (error as any)?.shortMessage || (error as Error)?.message
         console.warn(`[chain] ${label} attempt ${attempt} failed: ${message}`)
 
-        if (/revert|WrongStatus|BadKind|RoomKeyUsed|LengthMismatch|BatchTooLarge|DuplicatePodium|NotOperator|WrongAmount|AlreadyJoined|RoomFull/i.test(message)) break
+        if (/revert|WrongStatus|BadKind|RoomKeyUsed|LengthMismatch|BatchTooLarge|DuplicatePodium|NotOperator|WrongAmount|NotEnoughGas|AlreadyJoined|RoomFull/i.test(message)) break
 
         await new Promise((resolve) => setTimeout(resolve, 400 * attempt))
       }
@@ -131,17 +210,64 @@ class Relayer {
     throw lastError
   }
 
-  async createRoom(order: OrderArg, permit: PermitArg): Promise<{ tx: TxResult; chainRoomId: number }> {
-    const transaction = await this.write('createRoom', addresses.race, raceAbi, 'createRoom', [order, permit])
+  createRoom(order: OrderArg, permit: PermitArg, onSigned: OnSigned): Promise<TxResult> {
+    return this.write('createRoom', addresses.race, raceAbi, 'createRoom', [order, permit], { onSigned })
+  }
+
+  chainRoomIdOf(transaction: TxResult): number {
     const event = parseEventLogs({ abi: raceAbi, logs: transaction.logs, eventName: 'RoomCreated' })[0]
 
     if (!event) throw new Error('RoomCreated event not found in the createRoom receipt')
 
-    return { tx: transaction, chainRoomId: Number(event.args.roomId) }
+    return Number(event.args.roomId)
   }
 
-  joinBatch(chainRoomId: number, orders: OrderArg[], permits: PermitArg[]) {
-    return this.write(`joinBatch(${orders.length})`, addresses.race, raceAbi, 'joinBatch', [BigInt(chainRoomId), orders, permits], JOIN_BATCH_EXTRA_GAS)
+  async estimateJoinGas(order: OrderArg, permit: PermitArg): Promise<bigint> {
+    const withPermit = permit.deadline !== 0n
+    const estimatedGas = await publicClient.estimateContractGas({ account: addresses.race, address: addresses.vault, abi: vaultAbi, functionName: withPermit ? 'permitAndSpend' : 'spend', args: withPermit ? [order, permit] : [order] } as any)
+
+    if (estimatedGas > MAX_JOIN_GAS) throw new Error('This wallet needs too much gas to join')
+
+    return (estimatedGas * JOIN_GAS_MARGIN) / 100n
+  }
+
+  joinBatch(chainRoomId: number, orders: OrderArg[], permits: PermitArg[], joinGas: bigint, onSigned: OnSigned): Promise<TxResult> {
+    return this.write(`joinBatch(${orders.length})`, addresses.race, raceAbi, 'joinBatch', [BigInt(chainRoomId), orders, permits, joinGas], { extraGas: JOIN_BATCH_EXTRA_GAS, onSigned })
+  }
+
+  joinResults(transaction: TxResult): { joined: Set<string>; failed: Map<string, string> } {
+    const joined = new Set<string>()
+    const failed = new Map<string, string>()
+
+    for (const event of parseEventLogs({ abi: raceAbi, logs: transaction.logs })) {
+      if (event.eventName === 'Joined') joined.add((event.args.player as Address).toLowerCase())
+      else if (event.eventName === 'JoinFailed') failed.set((event.args.player as Address).toLowerCase(), revertReason(event.args.reason))
+    }
+
+    return { joined, failed }
+  }
+
+  private async roomOnChain(chainRoomId: number): Promise<{ status: number; endBlock: number }> {
+    const [status, , , endBlock] = (await publicClient.readContract({ address: addresses.race, abi: raceAbi, functionName: 'rooms', args: [BigInt(chainRoomId)] })) as unknown as [number, bigint, number, number]
+
+    return { status, endBlock }
+  }
+
+  async isRoomOpen(chainRoomId: number): Promise<boolean> {
+    return (await this.roomOnChain(chainRoomId)).status === OPEN_STATUS
+  }
+
+  private async findFinalize(chainRoomId: number): Promise<TxResult | null> {
+    const room = await this.roomOnChain(chainRoomId)
+
+    if (room.status !== FINISHED_STATUS) return null
+
+    const logs = await publicClient.getLogs({ address: addresses.race, fromBlock: BigInt(room.endBlock), toBlock: BigInt(room.endBlock) })
+    const event = parseEventLogs({ abi: raceAbi, logs, eventName: 'Finalized' }).find((finalized) => Number(finalized.args.roomId) === chainRoomId)
+
+    if (!event) throw new Error(`Finalized event of room ${chainRoomId} not found in block ${room.endBlock}`)
+
+    return (await this.findTransaction(event.transactionHash))?.transaction ?? null
   }
 
   async start(chainRoomId: number, players: number, participantsRoot: Hex, engineVersion: Hex): Promise<{ tx: TxResult; seed: Hex; startBlock: number }> {
@@ -153,26 +279,32 @@ class Relayer {
     return { tx: transaction, seed: event.args.seed, startBlock: Number(event.args.startBlock) }
   }
 
-  finalize(chainRoomId: number, standingRoot: Hex, podium: [Address, Address, Address]) {
-    return this.write('finalize', addresses.race, raceAbi, 'finalize', [BigInt(chainRoomId), standingRoot, podium])
+  async finalize(chainRoomId: number, standingRoot: Hex, podium: [Address, Address, Address]): Promise<TxResult> {
+    const recorded = await this.findFinalize(chainRoomId)
+
+    return recorded ?? this.write('finalize', addresses.race, raceAbi, 'finalize', [BigInt(chainRoomId), standingRoot, podium])
   }
 
-  async buyPart(order: OrderArg, permit: PermitArg): Promise<{ tx: TxResult; tokenId: string }> {
+  buyPart(order: OrderArg, permit: PermitArg, onSigned: OnSigned): Promise<TxResult> {
     const withPermit = permit.deadline !== 0n
-    const transaction = await this.write('buyPart', addresses.vault, vaultAbi, withPermit ? 'permitAndSpend' : 'spend', withPermit ? [order, permit] : [order])
+
+    return this.write('buyPart', addresses.vault, vaultAbi, withPermit ? 'permitAndSpend' : 'spend', withPermit ? [order, permit] : [order], { onSigned })
+  }
+
+  licenseTokenIdOf(transaction: TxResult): string {
     const event = parseEventLogs({ abi: vaultAbi, logs: transaction.logs, eventName: 'PartPurchased' })[0]
 
     if (!event) throw new Error('PartPurchased event not found in the receipt')
 
-    return { tx: transaction, tokenId: String(event.args.tokenId) }
+    return String(event.args.tokenId)
   }
 
   achievements(transaction: TxResult): { address: string; kind: number }[] {
     return parseEventLogs({ abi: raceAbi, logs: transaction.logs, eventName: 'AchievementAwarded' }).map((event) => ({ address: String(event.args.player).toLowerCase(), kind: Number(event.args.kind) }))
   }
 
-  withdraw(withdrawal: { owner: Address; to: Address; amount: bigint; nonce: bigint; deadline: bigint }, signature: Hex) {
-    return this.write('withdraw', addresses.vault, vaultAbi, 'withdrawWithSig', [withdrawal, signature])
+  withdraw(withdrawal: { owner: Address; to: Address; amount: bigint; nonce: bigint; deadline: bigint }, signature: Hex, onSigned: OnSigned): Promise<TxResult> {
+    return this.write('withdraw', addresses.vault, vaultAbi, 'withdrawWithSig', [withdrawal, signature], { onSigned })
   }
 
   async tick(chainRoomId: number): Promise<TickResult | null> {
@@ -180,23 +312,23 @@ class Relayer {
     const data = encodeFunctionData({ abi: raceAbi, functionName: 'tick', args: [BigInt(chainRoomId)] })
 
     try {
-      const receipt = await this.sendTx(addresses.race, data, env.tickGas)
+      const { succeeded, transaction } = await this.sendTx(addresses.race, data, env.tickGas)
 
-      if (receipt.status !== 'success') {
-        console.warn(`[chain] tick reverted room=${chainRoomId} tx=${receipt.transactionHash}`)
+      if (!succeeded) {
+        console.warn(`[chain] tick reverted room=${chainRoomId} tx=${transaction.hash}`)
 
         return null
       }
 
-      const event = parseEventLogs({ abi: raceAbi, logs: receipt.logs, eventName: 'Tick' })[0]
+      const event = parseEventLogs({ abi: raceAbi, logs: transaction.logs, eventName: 'Tick' })[0]
 
       if (!event) {
-        console.warn(`[chain] tick without Tick log room=${chainRoomId} tx=${receipt.transactionHash}`)
+        console.warn(`[chain] tick without Tick log room=${chainRoomId} tx=${transaction.hash}`)
 
         return null
       }
 
-      return { step: Number(event.args.n), hash: receipt.transactionHash, includedBlock: Number(receipt.blockNumber), gasLimit: Number(env.tickGas), durationMs: Date.now() - startedAt }
+      return { step: Number(event.args.n), hash: transaction.hash, includedBlock: transaction.blockNumber, gasLimit: Number(env.tickGas), durationMs: Date.now() - startedAt }
     } catch (error) {
       console.warn(`[chain] tick failed room=${chainRoomId}:`, (error as any)?.shortMessage || (error as Error)?.message)
 

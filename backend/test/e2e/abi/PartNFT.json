@@ -134,6 +134,25 @@
   },
   {
     "type": "function",
+    "name": "blocked",
+    "inputs": [
+      {
+        "name": "typeId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "createCreatorPart",
     "inputs": [
       {
@@ -341,6 +360,32 @@
     "inputs": [],
     "outputs": [],
     "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "maxPartPrice",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint96",
+        "internalType": "uint96"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "minPartPrice",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint96",
+        "internalType": "uint96"
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -708,6 +753,24 @@
   },
   {
     "type": "function",
+    "name": "setPartPriceRange",
+    "inputs": [
+      {
+        "name": "min_",
+        "type": "uint96",
+        "internalType": "uint96"
+      },
+      {
+        "name": "max_",
+        "type": "uint96",
+        "internalType": "uint96"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "setRenderer",
     "inputs": [
       {
@@ -1067,6 +1130,25 @@
   },
   {
     "type": "event",
+    "name": "PartPriceRangeSet",
+    "inputs": [
+      {
+        "name": "min",
+        "type": "uint96",
+        "indexed": false,
+        "internalType": "uint96"
+      },
+      {
+        "name": "max",
+        "type": "uint96",
+        "indexed": false,
+        "internalType": "uint96"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "PartTypeCreated",
     "inputs": [
       {
@@ -1215,6 +1297,17 @@
     "type": "error",
     "name": "BadStats",
     "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "Blocked",
+    "inputs": [
+      {
+        "name": "typeId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ]
   },
   {
     "type": "error",
@@ -1395,6 +1488,11 @@
   },
   {
     "type": "error",
+    "name": "InvalidPriceRange",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "MinterAlreadySet",
     "inputs": []
   },
@@ -1437,6 +1535,17 @@
         "name": "account",
         "type": "address",
         "internalType": "address"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "PriceOutOfRange",
+    "inputs": [
+      {
+        "name": "price",
+        "type": "uint96",
+        "internalType": "uint96"
       }
     ]
   },

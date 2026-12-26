@@ -2,17 +2,21 @@ import { concatHex, encodeAbiParameters, keccak256, pad, toHex, zeroAddress, typ
 import { env } from '@config/env'
 import { CHEER, Race as Engine, statsFor, botName, titleFor, PALETTE, type Entrant, type Profile, type Taps, type Template } from '@Engine/Race'
 import { cheersRoot, standingRoot, type CheerLog } from '@Engine/Cheers'
-import { NO_PART, relayer, type TickResult } from '@Chain/Relayer'
+import { NO_PART, relayer, type TickResult, type TxResult } from '@Chain/Relayer'
 import { joinBatcher } from '@Chain/JoinBatcher'
+import { readRoomLayout } from '@Chain/RoomLayout'
 import { RoomRepository } from '@Repositories/Room/RoomRepository'
 import { RaceRepository } from '@Repositories/Race/RaceRepository'
 import { DuckRepository } from '@Repositories/Duck/DuckRepository'
 import { CatalogRepository } from '@Repositories/Catalog/CatalogRepository'
+import { PaymentRepository } from '@Repositories/Payment/PaymentRepository'
 import { RoomService } from '@Services/Room/RoomService'
 import { roomEvents } from '@Services/Room/RoomEvents'
 import { BadRequestException } from '@Exceptions/BadRequestException'
+import { ConflictException } from '@Exceptions/ConflictException'
 import { ForbiddenException } from '@Exceptions/ForbiddenException'
 import type { Race as RaceRow, RankRow } from '@Models/Race'
+import type { Room } from '@Models/Room'
 
 type LiveStatus = 'lobby' | 'countdown' | 'race' | 'results' | 'closed'
 
@@ -66,11 +70,15 @@ const BOT_BILL_COLOR = '#FF9F1C'
 const BOT_TEMPLATES: Template[] = ['balanced', 'sprint', 'tank']
 const FULL_METER_PERCENT_DIVISOR = 10_000
 const PROGRESS_CAP_PPM = 1_060_000
+const SHUTDOWN_POLL_MS = 500
 
 const errorMessageOf = (error: unknown): unknown => (error as any)?.shortMessage || (error as Error)?.message || error
 
 export class RaceService {
   private live = new Map<string, Live>()
+  private starting = new Set<string>()
+  private settling = new Set<string>()
+  private isShuttingDown = false
 
   constructor(
     public roomRepository: RoomRepository,
@@ -78,6 +86,7 @@ export class RaceService {
     public duckRepository: DuckRepository,
     public catalogRepository: CatalogRepository,
     public roomService: RoomService,
+    public paymentRepository: PaymentRepository,
   ) {}
 
   status(code: string): LiveStatus | undefined {
@@ -133,18 +142,38 @@ export class RaceService {
 
     if (room.host !== address) throw new ForbiddenException('Only the host can start the race')
 
+    if (this.isShuttingDown) throw new BadRequestException('The server is restarting, try again in a minute')
+
     const current = this.live.get(room.code)
 
-    if (current && (current.status === 'countdown' || current.status === 'race')) throw new BadRequestException('A race is already running')
+    if (this.starting.has(room.code) || (current && (current.status === 'countdown' || current.status === 'race'))) throw new BadRequestException('A race is already running')
 
     if (!room.chain_room_id) throw new BadRequestException('This room has no on-chain id')
 
     const chainRoomId = Number(room.chain_room_id)
+    this.starting.add(room.code)
 
-    if ((await this.raceRepository.nextRaceId(room.id)) > 1) throw new BadRequestException('This room already raced. Create a new room for another race.')
+    try {
+      return await this.prepare(room, chainRoomId)
+    } catch (error) {
+      joinBatcher.open(chainRoomId)
 
-    await joinBatcher.idle(chainRoomId)
+      throw error
+    } finally {
+      this.starting.delete(room.code)
+    }
+  }
 
+  private async prepare(room: Room, chainRoomId: number): Promise<{ raceId: number; field: number }> {
+    const raceId = await this.raceRepository.nextRaceId(room.id)
+
+    if (raceId > 1) throw new BadRequestException('This room already raced. Create a new room for another race.')
+
+    await joinBatcher.closeAndDrain(chainRoomId)
+
+    if (await this.paymentRepository.hasOpenTicket(room.code)) throw new ConflictException('A ticket is still being confirmed, start again in a moment')
+
+    const layout = await readRoomLayout(room.room_key as Hex)
     const players = await this.roomRepository.players(room.id)
     const entrants: Entrant[] = []
     const looks: Look[] = []
@@ -195,8 +224,6 @@ export class RaceService {
       })
     }
 
-    const raceId = await this.raceRepository.nextRaceId(room.id)
-    const track = room.track!
     const liveRace: Live = {
       code: room.code,
       roomId: room.id,
@@ -205,10 +232,10 @@ export class RaceService {
       status: 'countdown',
       entrants,
       looks,
-      profile: track.profile,
-      segments: track.segments,
-      laps: track.laps,
-      layoutVersion: track.layout_version,
+      profile: layout.profile,
+      segments: layout.segments,
+      laps: layout.laps,
+      layoutVersion: layout.version,
       engine: null,
       startBlock: null,
       row: null,
@@ -225,8 +252,8 @@ export class RaceService {
       tapTimestamps: new Map(),
       duckIndexByAddress: new Map(entrants.flatMap((entrant, index) => (entrant.address ? [[entrant.address.toLowerCase(), index] as [string, number]] : []))),
     }
-    this.live.set(room.code, liveRace)
     await room.update({ status: 'grid' })
+    this.live.set(room.code, liveRace)
 
     let secondsLeft = env.countdownSec
     broadcast(room.code, 'race:grid', this.gridPayload(liveRace, secondsLeft))
@@ -286,17 +313,50 @@ export class RaceService {
     if (liveRace.timer) clearInterval(liveRace.timer)
 
     liveRace.timer = null
-    this.live.delete(liveRace.code)
+    if (this.live.get(liveRace.code) === liveRace) this.live.delete(liveRace.code)
 
     try {
-      const room = await this.roomService.mustGet(liveRace.code)
-      await room.update({ status: 'lobby' })
+      await this.reopen(await this.roomService.mustGet(liveRace.code))
     } catch (reopenError) {
       console.error(`[race] room ${liveRace.code}: could not reopen the lobby:`, (reopenError as Error).message)
     }
 
     broadcast(liveRace.code, 'race:aborted', { raceId: liveRace.raceId })
     roomEvents.emit('room:changed', liveRace.code)
+  }
+
+  private async reopen(room: Room): Promise<void> {
+    const chainRoomId = Number(room.chain_room_id)
+
+    if (!(await relayer.isRoomOpen(chainRoomId))) return void (await room.update({ status: 'closed' }))
+
+    await room.update({ status: 'lobby' })
+    joinBatcher.open(chainRoomId)
+  }
+
+  async recoverInterrupted(): Promise<void> {
+    for (const room of await this.roomRepository.interrupted()) {
+      try {
+        const race = await this.raceRepository.latest(room.id)
+
+        if (race?.status === 'settling') continue
+
+        if (race?.status === 'running') await race.update({ status: 'failed' })
+
+        await this.reopen(room)
+        console.log(`[race] room ${room.code} recovered as ${room.status}`)
+      } catch (error) {
+        console.error(`[race] room ${room.code} not recovered:`, errorMessageOf(error))
+      }
+    }
+  }
+
+  async shutdown(timeoutMs: number): Promise<void> {
+    this.isShuttingDown = true
+    const startedAt = Date.now()
+    const isBusy = () => this.starting.size > 0 || this.settling.size > 0 || [...this.live.values()].some((liveRace) => liveRace.status === 'countdown' || liveRace.status === 'race')
+
+    while (isBusy() && Date.now() - startedAt < timeoutMs) await new Promise((resolve) => setTimeout(resolve, SHUTDOWN_POLL_MS))
   }
 
   cheer(code: string, address: string): { name: string } | null {
@@ -335,7 +395,7 @@ export class RaceService {
       if (liveRace.timer) clearInterval(liveRace.timer)
 
       liveRace.timer = null
-      this.finish(liveRace).catch((error) => console.error('[race] finish', error))
+      this.finish(liveRace)
 
       return
     }
@@ -344,11 +404,14 @@ export class RaceService {
 
     liveRace.inflightTicks++
     liveRace.sentTicks++
-    const tickPromise = relayer.tick(liveRace.chainRoomId).then((result) => {
-      liveRace.inflightTicks--
+    const tickPromise = relayer
+      .tick(liveRace.chainRoomId)
+      .then((result) => {
+        liveRace.inflightTicks--
 
-      if (result) this.onTick(liveRace, result)
-    })
+        if (result) this.onTick(liveRace, result)
+      })
+      .catch((error) => console.error(`[race] room ${liveRace.code} tick:`, errorMessageOf(error)))
     liveRace.ticks.push(tickPromise)
   }
 
@@ -390,7 +453,7 @@ export class RaceService {
       if (liveRace.timer) clearInterval(liveRace.timer)
 
       liveRace.timer = null
-      this.finish(liveRace).catch((error) => console.error('[race] finish', error))
+      this.finish(liveRace)
     }
   }
 
@@ -416,6 +479,18 @@ export class RaceService {
   private async finish(liveRace: Live): Promise<void> {
     if (liveRace.status !== 'race') return
 
+    this.settling.add(liveRace.code)
+
+    try {
+      await this.closeRace(liveRace)
+    } catch (error) {
+      console.error(`[race] room ${liveRace.code} finish:`, errorMessageOf(error))
+    } finally {
+      this.settling.delete(liveRace.code)
+    }
+  }
+
+  private async closeRace(liveRace: Live): Promise<void> {
     const engine = liveRace.engine!
     liveRace.status = 'results'
     const ranking = engine.ranking()
@@ -451,36 +526,78 @@ export class RaceService {
 
     await Promise.allSettled(liveRace.ticks)
 
-    let minted: { address: string; kind: number }[] = []
-    let finalizeTransaction: { hash: string; url: string | null } | null = null
+    const race = await this.raceRepository.finish(liveRace.row!, {
+      end_block: String(endBlock),
+      ranking: rows,
+      podium,
+      results_root: resultsRoot,
+      cheers: liveRace.log,
+      cheers_root: cheerLogRoot,
+      status: 'settling',
+    })
+    const room = await this.roomService.mustGet(liveRace.code)
+    await room.update({ status: 'results' })
+    await this.settle(race, room)
+  }
+
+  async settlePending(): Promise<void> {
+    for (const race of await this.raceRepository.settling()) {
+      const room = await this.roomRepository.byId(race.room_id)
+
+      if (!room || this.settling.has(room.code)) continue
+
+      this.settling.add(room.code)
+
+      try {
+        await this.settle(race, room)
+      } catch (error) {
+        console.error(`[race] room ${room.code} settle:`, errorMessageOf(error))
+      } finally {
+        this.settling.delete(room.code)
+      }
+    }
+  }
+
+  private async settle(race: RaceRow, room: Room): Promise<void> {
+    let transaction: TxResult
 
     try {
-      const transaction = await relayer.finalize(liveRace.chainRoomId, resultsRoot, podium)
-      finalizeTransaction = { hash: transaction.hash, url: transaction.url }
-      minted = relayer.achievements(transaction)
+      transaction = await relayer.finalize(Number(room.chain_room_id), race.results_root as Hex, race.podium as [Address, Address, Address])
     } catch (error) {
-      console.warn(`[race] room ${liveRace.code} finalize failed:`, (error as any)?.shortMessage || (error as Error).message)
+      console.error(`[race] room ${room.code} finalize failed, will retry:`, errorMessageOf(error))
+      broadcast(room.code, 'race:settled', { raceId: Number(race.race_id), tx: null, url: null, titles: [], ok: false })
+
+      return
     }
 
-    const room = await this.roomService.mustGet(liveRace.code)
-    await room.update({ status: finalizeTransaction ? 'closed' : 'lobby' })
-    liveRace.status = finalizeTransaction ? 'closed' : 'lobby'
+    if (!(await this.raceRepository.settle(race, transaction.hash))) return
 
-    if (liveRace.row) {
-      await this.raceRepository.finish(liveRace.row, {
-        end_block: String(endBlock),
-        ranking: rows,
-        podium,
-        results_root: resultsRoot,
-        cheers: liveRace.log,
-        cheers_root: cheerLogRoot,
-        status: finalizeTransaction ? 'settled' : 'failed',
+    await room.update({ status: 'closed' })
+    const liveRace = this.live.get(room.code)
+
+    if (liveRace) liveRace.status = 'closed'
+
+    const minted = relayer.achievements(transaction)
+    await this.recordStats(race, minted)
+    const titles = minted.map((achievement) => ({ address: achievement.address, rank: achievement.kind + 1, title: ACHIEVEMENT_TITLE_BY_KIND[achievement.kind] }))
+
+    for (const title of titles) {
+      await this.duckRepository.addTitle({
+        address: title.address,
+        room_code: room.code,
+        race_id: race.race_id,
+        rank: title.rank,
+        title: title.title,
+        tx_hash: transaction.hash,
       })
-
-      if (finalizeTransaction) await liveRace.row.update({ settle_tx: finalizeTransaction.hash })
     }
 
-    for (const row of rows) {
+    broadcast(room.code, 'race:settled', { raceId: Number(race.race_id), tx: transaction.hash, url: transaction.url, titles, ok: true })
+    await this.hatchFirstTimers(race, room.code)
+  }
+
+  private async recordStats(race: RaceRow, minted: { address: string; kind: number }[]): Promise<void> {
+    for (const row of race.ranking) {
       if (!row.human || !row.address) continue
 
       const duck = await this.duckRepository.byAddress(row.address)
@@ -490,29 +607,10 @@ export class RaceService {
       const mintedCount = minted.filter((achievement) => achievement.address.toLowerCase() === row.address!.toLowerCase()).length
       await duck.update({ races: duck.races + 1, titles: duck.titles + mintedCount, best_rank: duck.best_rank === null ? row.rank : Math.min(duck.best_rank, row.rank) })
     }
-
-    const titles = minted.map((achievement) => ({ address: achievement.address, rank: achievement.kind + 1, title: ACHIEVEMENT_TITLE_BY_KIND[achievement.kind] }))
-
-    for (const title of titles) {
-      await this.duckRepository.addTitle({
-        address: title.address,
-        room_code: liveRace.code,
-        race_id: String(liveRace.raceId),
-        rank: title.rank,
-        title: title.title,
-        tx_hash: finalizeTransaction?.hash ?? null,
-      })
-    }
-
-    broadcast(liveRace.code, 'race:settled', { raceId: liveRace.raceId, tx: finalizeTransaction?.hash ?? null, url: finalizeTransaction?.url ?? null, titles, ok: !!finalizeTransaction })
-
-    if (finalizeTransaction) void this.hatchFirstTimers(liveRace)
   }
 
-  private async hatchFirstTimers(liveRace: Live): Promise<void> {
-    const ranking = (liveRace.last as { ranking?: { address: string | null; human: boolean }[] } | null)?.ranking ?? []
-
-    for (const row of ranking) {
+  private async hatchFirstTimers(race: RaceRow, roomCode: string): Promise<void> {
+    for (const row of race.ranking) {
       if (!row.human || !row.address) continue
 
       try {
@@ -521,9 +619,9 @@ export class RaceService {
         if (!duck || duck.status !== 'egg') continue
 
         await duck.update({ status: 'hatched' })
-        broadcast(liveRace.code, 'duck:hatched', { address: row.address })
+        broadcast(roomCode, 'duck:hatched', { address: row.address })
       } catch (error) {
-        console.error(`[hatch] room ${liveRace.code} player ${row.address}:`, (error as any)?.shortMessage || (error as Error).message)
+        console.error(`[hatch] room ${roomCode} player ${row.address}:`, (error as any)?.shortMessage || (error as Error).message)
       }
     }
   }

@@ -169,14 +169,14 @@ Part NFTs are minted when a licence is bought, so `tokenURI` of a part works aft
 | Contract | Address |
 |---|---|
 | MockUSDC | `0x13c1E35Da2A4fD71Bc04EB06B67c8a2D49239eFb` |
-| TrackNFT | `0x80b70243490Ca3313489eaCE2ED2fe5e49ED46c1` |
-| PartNFT | `0x7D81e6C022E071e4cA09ca540F8EBd8Ab32BD1f6` |
-| Badge | `0x2fADFccA6aa14179B77a7637B993C19BcE9FD5Be` |
-| DuckWekVault | `0xB6A3d1a707073624f89FAB584Ae061559aBB9e34` |
-| DuckWekRace | `0x8aAbC84D47034587337E10502A3E508B2a143802` |
-| PartRenderer | `0x715d992B2613998E33738D0149688A87B0c7fB2B` |
-| TrackRenderer | `0x5f869E2903da959d6A62FC44164E996240887AC3` |
-| BadgeRenderer | `0x4893e6BAa3805C16B1D370a863AfD35A32DdE9Ea` |
+| TrackNFT | `0x1962060E0d36bbFe7bCdAbB4D90050D7a4167642` |
+| PartNFT | `0x8a4E4e76C7Ec7e0039BdE34DBC1275dF6632B341` |
+| Badge | `0xB6FecA34529Ebd1F58Ae14855C053a2eD5A8fFf1` |
+| DuckWekVault | `0x558Fa6Dfc79B3bbE04F5AB692BC59633445a3809` |
+| DuckWekRace | `0x0a0fF00216626713045f4f480e19D2DcAC502035` |
+| PartRenderer | `0x0000d0BA043F23b151B3041d704751FF89B97788` |
+| TrackRenderer | `0x5b9381De9ebe7286f632561E917b2D1F938476af` |
+| BadgeRenderer | `0x46E1cddFdEEAe446c1a47690C1A7f356cA0ce61F` |
 
 There is no proxy. The contracts are immutable; a future change is a migration (`docs/plans/0002-mainnet-migration.md`).
 

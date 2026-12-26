@@ -2,8 +2,9 @@ import crypto from 'crypto'
 import { keccak256, toHex, type Address, type Hex } from 'viem'
 import { env } from '@config/env'
 import { joinBatcher } from '@Chain/JoinBatcher'
+import { canOpenRooms } from '@Chain/RelayerHealth'
 import { chainPrice } from '@Chain/Prices'
-import { EMPTY_LOADOUT, NO_PART, NO_PERMIT, relayer, toPermitArg, type LoadoutArg, type OrderArg } from '@Chain/Relayer'
+import { EMPTY_LOADOUT, NO_PART, NO_PERMIT, relayer, toPermitArg, UnknownOutcomeError, type LoadoutArg, type OnSigned, type OrderArg, type TxResult } from '@Chain/Relayer'
 import { KIND, TEMPLATE_ID } from '@Chain/TypedData'
 import { PaymentRepository } from '@Repositories/Payment/PaymentRepository'
 import { RoomRepository } from '@Repositories/Room/RoomRepository'
@@ -18,9 +19,27 @@ import { ConflictException } from '@Exceptions/ConflictException'
 import { UnauthorizedException } from '@Exceptions/UnauthorizedException'
 import { roomEvents } from '@Services/Room/RoomEvents'
 import { AuthNonce } from '@Models/AuthNonce'
+import { Payment } from '@Models/Payment'
+import { Room } from '@Models/Room'
 
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 const ROOMS_PER_10_MIN = 5
+const FAILURES_PER_10_MIN = 5
+const TEN_MINUTES_MS = 10 * 60_000
+const RECONCILE_IDLE_MS = 90_000
+const BEING_CONFIRMED = 'Your payment is being confirmed. Do not pay again.'
+
+interface OrderMeta {
+  label: string
+  sessionId: number
+  template: 'balanced' | 'sprint' | 'tank'
+  loadoutPartTypeId: number | null
+  trackRowId?: number
+  roomName?: string
+  maxDucks?: number
+  fillBots?: boolean
+  transactionNonce?: number
+}
 
 const TEMPLATE_NAME: Record<number, 'balanced' | 'sprint' | 'tank'> = { 0: 'balanced', 1: 'sprint', 2: 'tank' }
 const SLOT_INDEX: Record<string, number> = { wings: 0, tail: 1, bill: 2 }
@@ -78,6 +97,22 @@ export class OrderService {
   }
 
   public async create(orderInput: OrderCreateDTO) {
+    if (this.inflight.has(orderInput.payer)) throw new ConflictException('Payment already pending')
+
+    this.inflight.add(orderInput.payer)
+
+    try {
+      if (await this.paymentRepository.hasOpenOrder(orderInput.payer)) throw new ConflictException(BEING_CONFIRMED)
+
+      if ((await this.paymentRepository.recentFailed(orderInput.payer, TEN_MINUTES_MS)) >= FAILURES_PER_10_MIN) throw new BadRequestException('Too many failed payments, wait a few minutes')
+
+      return await this.payOrder(orderInput)
+    } finally {
+      this.inflight.delete(orderInput.payer)
+    }
+  }
+
+  private async payOrder(orderInput: OrderCreateDTO) {
     if (orderInput.kind === 'create_room') return this.createRoom(orderInput)
 
     if (orderInput.kind === 'join_room') return this.joinRoom(orderInput)
@@ -93,7 +128,7 @@ export class OrderService {
     return session.permit_used ? NO_PERMIT : toPermitArg(BigInt(session.session_cap), BigInt(session.deadline!), session.signature as Hex)
   }
 
-  private async record(orderInput: OrderCreateDTO, order: OrderArg, session: AuthNonce, roomCode: string | null, label: string) {
+  private async record(orderInput: OrderCreateDTO, order: OrderArg, session: AuthNonce, roomCode: string | null, meta: Omit<OrderMeta, 'sessionId' | 'template'>): Promise<Payment> {
     return this.paymentRepository.create({
       kind: orderInput.kind,
       payer: orderInput.payer,
@@ -103,64 +138,105 @@ export class OrderService {
       nonce: order.salt.toString(),
       deadline: session.deadline!,
       status: 'pending',
-      meta: { label },
+      meta: { ...meta, sessionId: session.id, template: TEMPLATE_NAME[order.loadout.template] ?? 'balanced' },
     })
   }
 
-  private async settle(payment: Awaited<ReturnType<OrderService['record']>>, session: AuthNonce, amount: bigint, txHash: string) {
-    await payment.update({ status: 'confirmed', tx_hash: txHash })
-    await this.authNonceRepository.recordSpend(session, amount)
+  private saveSigned(payment: Payment): OnSigned {
+    return ({ hash, nonce }) => this.paymentRepository.markSigned(payment, hash, nonce)
+  }
+
+  private metaOf(payment: Payment): OrderMeta {
+    return payment.meta as unknown as OrderMeta
+  }
+
+  private async settle(payment: Payment, transaction: TxResult): Promise<void> {
+    if (!(await this.paymentRepository.confirm(payment, transaction.hash))) return
+
+    const session = await this.authNonceRepository.byId(this.metaOf(payment).sessionId)
+
+    if (session) await this.authNonceRepository.recordSpend(session, BigInt(payment.amount))
+
     await this.playerRepository.markFirstSpend(payment.payer)
   }
 
-  private async fail(payment: Awaited<ReturnType<OrderService['record']>>, error: unknown): Promise<never> {
+  private async fail(payment: Payment, error: unknown): Promise<never> {
+    if (error instanceof UnknownOutcomeError) throw new ConflictException(BEING_CONFIRMED)
+
     const message = (error as any)?.shortMessage || (error as Error).message
-    await payment.update({ status: 'failed', error: message })
+    await this.paymentRepository.fail(payment, message)
 
     throw new BadRequestException('Payment failed: ' + message)
   }
 
+  private receiptOf(payment: Payment, transaction: TxResult) {
+    return { tx: transaction.hash, url: transaction.url, kind: payment.kind, label: this.metaOf(payment).label, amount: String(payment.amount) }
+  }
+
   private async createRoom(orderInput: OrderCreateDTO) {
+    if (!canOpenRooms()) throw new BadRequestException('New rooms are paused for a moment, try again later')
+
     const track = await this.catalogRepository.trackByTokenId(orderInput.trackId!)
 
     if (!track || track.status !== 'active') throw new BadRequestException('That track is not available yet')
 
-    const recent = await this.paymentRepository.recentPrepared(orderInput.payer, 'create_room', 10 * 60_000)
+    const recent = await this.paymentRepository.recentPrepared(orderInput.payer, 'create_room', TEN_MINUTES_MS)
 
     if (recent >= ROOMS_PER_10_MIN) throw new BadRequestException('Too many rooms created, wait a few minutes')
 
     const price = await chainPrice(KIND.create_room, BigInt(track.token_id!))
+
+    if (price > orderInput.shownPrice!) {
+      await track.update({ rent_price: price.toString() })
+
+      throw new ConflictException('The rent of this track changed. Check the new price and try again.')
+    }
+
     const session = await this.session(orderInput.payer, price)
     const code = await this.newCode()
     const loadout = await this.loadoutOf(orderInput.payer)
     const order = this.order(orderInput.payer, KIND.create_room, BigInt(track.token_id!), roomKeyOf(code), loadout.arg, price)
-    const label = `Room · ${track.name}`
-    const payment = await this.record(orderInput, order, session, code, label)
-    let opened
+    const payment = await this.record(orderInput, order, session, code, {
+      label: `Room · ${track.name}`,
+      loadoutPartTypeId: loadout.partTypeId,
+      trackRowId: track.id,
+      roomName: orderInput.roomName,
+      maxDucks: orderInput.maxDucks,
+      fillBots: orderInput.fillBots,
+    })
+    let transaction: TxResult
 
     try {
-      opened = await relayer.createRoom(order, this.permitOf(session))
+      transaction = await relayer.createRoom(order, this.permitOf(session), this.saveSigned(payment))
     } catch (error) {
       return this.fail(payment, error)
     }
 
-    await this.settle(payment, session, price, opened.tx.hash)
-    const room = await this.roomRepository.create({
-      code,
-      room_key: roomKeyOf(code),
-      name: orderInput.roomName,
-      host: orderInput.payer,
-      track_id: track.id,
-      max_ducks: orderInput.maxDucks,
-      fill_bots: orderInput.fillBots,
-      status: 'lobby',
-      chain_room_id: String(opened.chainRoomId),
-      create_tx: opened.tx.hash,
-    })
-    await this.addPlayerFromProfile(room.id, orderInput.payer, opened.tx.hash, TEMPLATE_NAME[loadout.arg.template] ?? 'balanced', loadout.partTypeId)
-    roomEvents.emit('room:changed', room.code)
+    return this.completeRoom(payment, transaction)
+  }
 
-    return { tx: opened.tx.hash, url: opened.tx.url, kind: orderInput.kind, label, amount: price.toString(), roomCode: code }
+  private async completeRoom(payment: Payment, transaction: TxResult) {
+    const code = payment.room_code!
+    const meta = this.metaOf(payment)
+    const room =
+      (await this.roomRepository.byCode(code)) ??
+      (await this.roomRepository.create({
+        code,
+        room_key: roomKeyOf(code),
+        name: meta.roomName!,
+        host: payment.payer,
+        track_id: meta.trackRowId!,
+        max_ducks: meta.maxDucks!,
+        fill_bots: meta.fillBots!,
+        status: 'lobby',
+        chain_room_id: String(relayer.chainRoomIdOf(transaction)),
+        create_tx: transaction.hash,
+      }))
+    await this.addPlayerFromProfile(room.id, payment.payer, transaction.hash, meta.template, meta.loadoutPartTypeId)
+    await this.settle(payment, transaction)
+    roomEvents.emit('room:changed', code)
+
+    return { ...this.receiptOf(payment, transaction), roomCode: code }
   }
 
   private async joinRoom(orderInput: OrderCreateDTO) {
@@ -174,36 +250,53 @@ export class OrderService {
 
     if (room.host === orderInput.payer || (await this.roomRepository.player(room.id, orderInput.payer))) return { alreadyIn: true, roomCode: room.code }
 
-    if ((await this.roomRepository.countPlayers(room.id)) >= room.max_ducks) throw new BadRequestException('Room is full')
-
     if (!room.chain_room_id) throw new BadRequestException('This room has no on-chain id')
 
-    const price = await chainPrice(KIND.join_room, 0n)
-    const session = await this.session(orderInput.payer, price)
-    const key = `${room.code}:${orderInput.payer}`
-
-    if (this.inflight.has(key)) throw new ConflictException('Payment already pending')
-
-    this.inflight.add(key)
-    const label = `Ticket · ${room.code}`
-    const loadout = await this.loadoutOf(orderInput.payer)
-    const order = this.order(orderInput.payer, KIND.join_room, 0n, room.room_key as Hex, loadout.arg, price)
-    const payment = await this.record(orderInput, order, session, room.code, label)
-    let transaction
+    const chainRoomId = Number(room.chain_room_id)
+    const joining = joinBatcher.enter(chainRoomId)
 
     try {
-      transaction = await joinBatcher.submit(Number(room.chain_room_id), order, this.permitOf(session))
+      if ((await this.roomRepository.countPlayers(room.id)) + joining > room.max_ducks) throw new BadRequestException('Room is full')
+
+      return await this.payTicket(orderInput, room, chainRoomId)
+    } finally {
+      joinBatcher.leave(chainRoomId)
+    }
+  }
+
+  private async payTicket(orderInput: OrderCreateDTO, room: Room, chainRoomId: number) {
+    const price = await chainPrice(KIND.join_room, 0n)
+
+    if (price > orderInput.shownPrice!) throw new ConflictException('The ticket price changed. Check the new price and try again.')
+
+    const session = await this.session(orderInput.payer, price)
+    const loadout = await this.loadoutOf(orderInput.payer)
+    const order = this.order(orderInput.payer, KIND.join_room, 0n, room.room_key as Hex, loadout.arg, price)
+    const payment = await this.record(orderInput, order, session, room.code, { label: `Ticket · ${room.code}`, loadoutPartTypeId: loadout.partTypeId })
+    const permit = this.permitOf(session)
+    let transaction: TxResult
+
+    try {
+      const joinGas = await relayer.estimateJoinGas(order, permit)
+      transaction = await joinBatcher.submit(chainRoomId, order, permit, joinGas, this.saveSigned(payment))
     } catch (error) {
       return this.fail(payment, error)
-    } finally {
-      this.inflight.delete(key)
     }
 
-    await this.settle(payment, session, price, transaction.hash)
-    await this.addPlayerFromProfile(room.id, orderInput.payer, transaction.hash, TEMPLATE_NAME[loadout.arg.template] ?? 'balanced', loadout.partTypeId)
+    return this.completeTicket(payment, transaction)
+  }
+
+  private async completeTicket(payment: Payment, transaction: TxResult) {
+    const room = await this.roomRepository.byCode(payment.room_code!)
+
+    if (!room) throw new NotFoundException('Room not found')
+
+    const meta = this.metaOf(payment)
+    await this.addPlayerFromProfile(room.id, payment.payer, transaction.hash, meta.template, meta.loadoutPartTypeId)
+    await this.settle(payment, transaction)
     roomEvents.emit('room:changed', room.code)
 
-    return { tx: transaction.hash, url: transaction.url, kind: orderInput.kind, label, amount: price.toString(), roomCode: room.code }
+    return { ...this.receiptOf(payment, transaction), roomCode: room.code }
   }
 
   private async buyPart(orderInput: OrderCreateDTO) {
@@ -215,21 +308,69 @@ export class OrderService {
 
     const price = await chainPrice(KIND.buy_part, BigInt(part.type_id))
     const session = await this.session(orderInput.payer, price)
-    const label = `Part · ${part.name}`
     const order = this.order(orderInput.payer, KIND.buy_part, BigInt(part.type_id), `0x${'0'.repeat(64)}`, EMPTY_LOADOUT, price)
-    const payment = await this.record(orderInput, order, session, null, label)
-    let bought
+    const payment = await this.record(orderInput, order, session, null, { label: `Part · ${part.name}`, loadoutPartTypeId: null })
+    let transaction: TxResult
 
     try {
-      bought = await relayer.buyPart(order, this.permitOf(session))
+      transaction = await relayer.buyPart(order, this.permitOf(session), this.saveSigned(payment))
     } catch (error) {
       return this.fail(payment, error)
     }
 
-    await this.settle(payment, session, price, bought.tx.hash)
-    await this.duckRepository.addLicense({ address: orderInput.payer, type_id: part.type_id, token_id: bought.tokenId, tx_hash: bought.tx.hash })
+    return this.completePart(payment, transaction)
+  }
 
-    return { tx: bought.tx.hash, url: bought.tx.url, kind: orderInput.kind, label, amount: price.toString(), partTypeId: part.type_id, tokenId: bought.tokenId }
+  private async completePart(payment: Payment, transaction: TxResult) {
+    const partTypeId = Number(payment.ref)
+    const tokenId = relayer.licenseTokenIdOf(transaction)
+
+    if (!(await this.duckRepository.ownsPart(payment.payer, partTypeId))) await this.duckRepository.addLicense({ address: payment.payer, type_id: partTypeId, token_id: tokenId, tx_hash: transaction.hash })
+
+    await this.settle(payment, transaction)
+
+    return { ...this.receiptOf(payment, transaction), partTypeId, tokenId }
+  }
+
+  public async reconcilePayments(): Promise<void> {
+    for (const payment of await this.paymentRepository.openPayments(RECONCILE_IDLE_MS)) {
+      if (this.inflight.has(payment.payer)) continue
+
+      try {
+        await this.reconcile(payment)
+      } catch (error) {
+        console.error(`[payments] ${payment.id} room ${payment.room_code ?? '-'} still open:`, (error as any)?.shortMessage || (error as Error).message)
+      }
+    }
+  }
+
+  private async reconcile(payment: Payment): Promise<void> {
+    if (!payment.tx_hash) return this.paymentRepository.fail(payment, 'No transaction was recorded')
+
+    const { transactionNonce } = this.metaOf(payment)
+    const isNonceSpent = transactionNonce !== undefined && (await relayer.isNonceSpent(transactionNonce))
+    const found = await relayer.findTransaction(payment.tx_hash as Hex)
+
+    if (!found) return isNonceSpent ? this.paymentRepository.fail(payment, 'Dropped by the network') : undefined
+
+    if (!found.succeeded) return this.paymentRepository.fail(payment, `reverted ${payment.tx_hash}`)
+
+    await this.completeOrder(payment, found.transaction)
+    console.log(`[payments] ${payment.id} ${payment.kind} reconciled ${payment.tx_hash}`)
+  }
+
+  private async completeOrder(payment: Payment, transaction: TxResult): Promise<void> {
+    if (payment.kind === 'create_room') return void (await this.completeRoom(payment, transaction))
+
+    if (payment.kind === 'buy_part') return void (await this.completePart(payment, transaction))
+
+    if (payment.kind !== 'join_room') return void (await this.paymentRepository.confirm(payment, transaction.hash))
+
+    const { joined, failed } = relayer.joinResults(transaction)
+
+    if (joined.has(payment.payer)) return void (await this.completeTicket(payment, transaction))
+
+    await this.paymentRepository.fail(payment, failed.get(payment.payer) ?? 'Join was not recorded on-chain')
   }
 
   private async addPlayerFromProfile(roomId: number, address: string, joinTx: string | null, template: 'balanced' | 'sprint' | 'tank', partTypeId: number | null) {

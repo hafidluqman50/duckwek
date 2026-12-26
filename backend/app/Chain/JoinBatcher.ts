@@ -1,11 +1,13 @@
-import { parseEventLogs, type Address } from 'viem'
 import { env } from '@config/env'
-import { raceAbi } from './abis'
-import { relayer, revertReason, type OrderArg, type PermitArg, type TxResult } from './Relayer'
+import { BadRequestException } from '@Exceptions/BadRequestException'
+import { publicClient } from './Contracts'
+import { relayer, type OnSigned, type OrderArg, type PermitArg, type TxResult } from './Relayer'
 
 interface Pending {
   order: OrderArg
   permit: PermitArg
+  joinGas: bigint
+  onSigned: OnSigned
   resolve: (result: TxResult) => void
   reject: (error: Error) => void
 }
@@ -13,7 +15,8 @@ interface Pending {
 interface RoomQueue {
   queue: Pending[]
   timer: NodeJS.Timeout | null
-  inflight: number
+  joining: number
+  closed: boolean
 }
 
 export class JoinBatcher {
@@ -24,15 +27,37 @@ export class JoinBatcher {
   private room(id: number): RoomQueue {
     let roomQueue = this.rooms.get(id)
 
-    if (!roomQueue) this.rooms.set(id, (roomQueue = { queue: [], timer: null, inflight: 0 }))
+    if (!roomQueue) this.rooms.set(id, (roomQueue = { queue: [], timer: null, joining: 0, closed: false }))
 
     return roomQueue
   }
 
-  submit(chainRoomId: number, order: OrderArg, permit: PermitArg): Promise<TxResult> {
+  enter(chainRoomId: number): number {
+    const roomQueue = this.room(chainRoomId)
+
+    if (roomQueue.closed) throw new BadRequestException('This race already started')
+
+    return ++roomQueue.joining
+  }
+
+  leave(chainRoomId: number): void {
+    this.room(chainRoomId).joining--
+  }
+
+  open(chainRoomId: number): void {
+    this.room(chainRoomId).closed = false
+  }
+
+  async submit(chainRoomId: number, order: OrderArg, permit: PermitArg, joinGas: bigint, onSigned: OnSigned): Promise<TxResult> {
+    const hasCode = !!(await publicClient.getCode({ address: order.payer }))
+
     return new Promise((resolve, reject) => {
+      const pending = { order, permit, joinGas, onSigned, resolve, reject }
+
+      if (hasCode) return void this.send(chainRoomId, [pending])
+
       const roomQueue = this.room(chainRoomId)
-      roomQueue.queue.push({ order, permit, resolve, reject })
+      roomQueue.queue.push(pending)
 
       if (roomQueue.queue.length >= this.max) void this.flush(chainRoomId)
       else if (!roomQueue.timer) roomQueue.timer = setTimeout(() => void this.flush(chainRoomId), this.windowMs)
@@ -49,18 +74,23 @@ export class JoinBatcher {
 
     if (!batch.length) return
 
-    roomQueue.inflight++
+    await this.send(chainRoomId, batch)
+
+    if (roomQueue.queue.length) void this.flush(chainRoomId)
+  }
+
+  private async send(chainRoomId: number, batch: Pending[]): Promise<void> {
+    const joinGas = batch.reduce((highest, pending) => (pending.joinGas > highest ? pending.joinGas : highest), 0n)
 
     try {
-      const transaction = await relayer.joinBatch(chainRoomId, batch.map((pending) => pending.order), batch.map((pending) => pending.permit))
-      const events = parseEventLogs({ abi: raceAbi, logs: transaction.logs })
-      const joined = new Set<string>()
-      const failed = new Map<string, string>()
-
-      for (const event of events) {
-        if (event.eventName === 'Joined') joined.add((event.args.player as Address).toLowerCase())
-        else if (event.eventName === 'JoinFailed') failed.set((event.args.player as Address).toLowerCase(), revertReason(event.args.reason))
-      }
+      const transaction = await relayer.joinBatch(
+        chainRoomId,
+        batch.map((pending) => pending.order),
+        batch.map((pending) => pending.permit),
+        joinGas,
+        async (signed) => void (await Promise.all(batch.map((pending) => pending.onSigned(signed)))),
+      )
+      const { joined, failed } = relayer.joinResults(transaction)
 
       for (const pending of batch) {
         const payer = pending.order.payer.toLowerCase()
@@ -70,20 +100,21 @@ export class JoinBatcher {
       }
     } catch (error) {
       for (const pending of batch) pending.reject(error as Error)
-    } finally {
-      roomQueue.inflight--
     }
-
-    if (roomQueue.queue.length) void this.flush(chainRoomId)
   }
 
-  async idle(chainRoomId: number, timeoutMs = 20_000): Promise<void> {
+  async closeAndDrain(chainRoomId: number, timeoutMs = 40_000): Promise<void> {
     const startedAt = Date.now()
     const roomQueue = this.room(chainRoomId)
+    roomQueue.closed = true
 
-    if (roomQueue.queue.length) await this.flush(chainRoomId)
+    while (roomQueue.joining && Date.now() - startedAt < timeoutMs) await new Promise((resolve) => setTimeout(resolve, 50))
 
-    while ((roomQueue.queue.length || roomQueue.inflight) && Date.now() - startedAt < timeoutMs) await new Promise((resolve) => setTimeout(resolve, 100))
+    if (!roomQueue.joining) return
+
+    roomQueue.closed = false
+
+    throw new BadRequestException('Some tickets are still being confirmed, start again in a moment')
   }
 }
 

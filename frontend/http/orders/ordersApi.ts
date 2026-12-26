@@ -1,8 +1,8 @@
 import { api } from '@/http/client'
 
 export type OrderBody =
-  | { kind: 'create_room'; trackId: number; roomName: string; maxDucks: number; fillBots: boolean }
-  | { kind: 'join_room'; roomCode: string }
+  | { kind: 'create_room'; trackId: number; roomName: string; maxDucks: number; fillBots: boolean; shownPrice: string }
+  | { kind: 'join_room'; roomCode: string; shownPrice: string }
   | { kind: 'buy_part'; partTypeId: number }
 
 export interface OrderResult {

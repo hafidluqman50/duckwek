@@ -10,13 +10,11 @@ const ALLOWED_METHODS = new Set([
   'eth_getTransactionReceipt',
   'eth_getBlockByNumber',
   'eth_getBlockByHash',
-  'eth_getLogs',
   'eth_call',
   'eth_estimateGas',
   'eth_gasPrice',
   'eth_maxPriorityFeePerGas',
   'eth_feeHistory',
-  'eth_sendRawTransaction',
 ])
 
 const MAX_BODY_BYTES = 16 * 1024
@@ -25,7 +23,15 @@ const MAX_BATCH_CALLS = 20
 const refuse = (status: number, message: string, id: unknown = null) =>
   Response.json({ jsonrpc: '2.0', id, error: { code: -32600, message } }, { status })
 
+const isOtherWebsite = (request: Request): boolean => {
+  const origin = request.headers.get('origin')
+
+  return !!origin && /^https?:/.test(origin) && new URL(origin).host !== request.headers.get('host')
+}
+
 export async function POST(request: Request): Promise<Response> {
+  if (isOtherWebsite(request)) return refuse(403, 'origin not allowed')
+
   const upstream = process.env.RPC_UPSTREAM_URL
 
   if (!upstream) {
@@ -63,7 +69,7 @@ export async function POST(request: Request): Promise<Response> {
 
     return new Response(await response.text(), { status: response.status, headers: { 'content-type': 'application/json' } })
   } catch (error) {
-    console.error('[rpc-proxy] upstream request failed', error)
+    console.error('[rpc-proxy] upstream request failed', (error as Error).name)
 
     return refuse(502, 'rpc upstream unreachable')
   }

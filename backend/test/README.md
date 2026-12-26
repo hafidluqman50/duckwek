@@ -18,6 +18,17 @@ deployment and spend test funds.
 
 - `npx ts-node -T -r tsconfig-paths/register test/e2e/abi.check.ts`
 
+## Audit fixes (plan 0026)
+
+Real services and contracts on a local chain, with the database replaced by memory and an RPC proxy that can lose replies.
+Each test needs its own fresh chain: `anvil --port 8545`, then `Deploy.s.sol` with the anvil keys (deployer key 0, operator
+key 1, `WELCOME_ENABLED=false`), its output saved as a file.
+
+- `ANVIL_PORT=8545 DEPLOY_LOG=<file> npx ts-node -T -r tsconfig-paths/register test/audit/signIn.test.ts`
+  (also `payment.test.ts`, `race.test.ts`, `limits.test.ts`)
+- `DOTENV_CONFIG_PATH=.env.staging npx ts-node -T -r dotenv/config -r tsconfig-paths/register test/audit/testnet.e2e.ts`: one
+  race on Monad testnet with the staging relayer. It spends test MON and writes to no database.
+
 ## Real deployment (e2e)
 
 - `API_URL=http://localhost:8080 RPC_URL=<rpc> npx ts-node -T -r tsconfig-paths/register test/e2e/flow.e2e.ts`

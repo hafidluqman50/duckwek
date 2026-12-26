@@ -110,6 +110,19 @@
   },
   {
     "type": "function",
+    "name": "MIN_GASLESS_WITHDRAWAL",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "MIN_JOIN_PRICE",
     "inputs": [],
     "outputs": [
@@ -313,6 +326,30 @@
         "name": "",
         "type": "address",
         "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "licenseUsed",
+    "inputs": [
+      {
+        "name": "",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "outputs": [
@@ -1366,6 +1403,17 @@
   },
   {
     "type": "error",
+    "name": "LicenseInUse",
+    "inputs": [
+      {
+        "name": "licenseId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
     "name": "NoLicense",
     "inputs": [
       {
@@ -1493,6 +1541,11 @@
   {
     "type": "error",
     "name": "TrackInactive",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "WithdrawalTooSmall",
     "inputs": []
   },
   {

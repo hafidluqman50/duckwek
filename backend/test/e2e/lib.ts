@@ -31,14 +31,26 @@ export const revive = (typedData: any) =>
   )
 
 export async function signIn(account: PrivateKeyAccount, terms?: { limit: bigint; duration: number }): Promise<string> {
-  const { session } = await call('/api/auth/nonce', 'POST', terms ? { address: account.address, limit: terms.limit.toString(), duration: terms.duration } : { address: account.address })
+  const { session, requestId } = await call('/api/auth/nonce', 'POST', terms ? { address: account.address, limit: terms.limit.toString(), duration: terms.duration } : { address: account.address })
   const typedData = revive(session)
   const signature = await account.signTypedData({ domain: typedData.domain, types: typedData.types, primaryType: typedData.primaryType, message: typedData.message })
 
-  return (await call('/api/auth/verify', 'POST', { address: account.address, signature })).token as string
+  return (await call('/api/auth/verify', 'POST', { address: account.address, signature, requestId })).token as string
 }
 
-export const order = (token: string, body: Record<string, unknown>) => call('/api/orders', 'POST', body, token)
+async function shownPriceOf(body: Record<string, unknown>): Promise<string | undefined> {
+  if (body.kind === 'join_room') return (await call(`/api/rooms/${body.roomCode}`)).ticketPrice
+
+  if (body.kind === 'create_room') return (await call('/api/catalog/tracks')).find((track: any) => track.id === body.trackId)?.rentPrice
+
+  return undefined
+}
+
+export async function order(token: string, body: Record<string, unknown>): Promise<any> {
+  const shownPrice = await shownPriceOf(body)
+
+  return call('/api/orders', 'POST', shownPrice === undefined ? body : { ...body, shownPrice }, token)
+}
 
 export const publicClient = () => createPublicClient({ transport: http(RPC) })
 

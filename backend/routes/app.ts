@@ -11,6 +11,9 @@ import { connectDatabase } from '@config/database'
 import { env } from '@config/env'
 import { rpcStats } from '@Chain/RpcStats'
 import { startCatalogSync } from '@Chain/CatalogSync'
+import { startRelayerHealth } from '@Chain/RelayerHealth'
+import { orderService } from '@Services/Order'
+import { raceService } from '@Services/Race'
 import { registerRaceGateway } from '@Sockets/RaceGateway'
 import authRoutes from '@routes/auth/api'
 import meRoutes from '@routes/me/api'
@@ -18,6 +21,9 @@ import catalogRoutes from '@routes/catalog/api'
 import ordersRoutes from '@routes/orders/api'
 import roomsRoutes from '@routes/rooms/api'
 import withdrawRoutes from '@routes/withdraw/api'
+
+const RECOVERY_INTERVAL_MS = 60_000
+const SHUTDOWN_TIMEOUT_MS = 280_000
 
 const swaggerDocuments = YAML.load(path.join(__dirname, '..', 'api-duckwek-docs.yaml'))
 
@@ -54,6 +60,7 @@ console.log(`
   |-------------------------------|--------|--------------------------------------|
   | /api/auth/nonce               |  POST  | The session permit to sign (once)    |
   | /api/auth/verify              |  POST  | Verify the permit, JWT               |
+  | /api/auth/sign-out            |  POST  | End the session on the server        |
   | /api/me                       |  GET   | Profile: duck, USDC, parts, titles   |
   | /api/me/duck                  |  PUT   | Save the duck (profile)              |
   | /api/catalog/tracks           |  GET   | Tracks                               |
@@ -66,9 +73,31 @@ console.log(`
   | socket.io  room:watch         |        | Lobby + race ticks (1 per step)      |
 `)
 
+const recover = async (): Promise<void> => {
+  try {
+    await orderService.reconcilePayments()
+    await raceService.settlePending()
+  } catch (error) {
+    console.error('[recovery]', (error as Error).name)
+  } finally {
+    setTimeout(recover, RECOVERY_INTERVAL_MS)
+  }
+}
+
+const shutdown = async (): Promise<void> => {
+  console.log('[server]: Stopping, waiting for running races')
+  await raceService.shutdown(SHUTDOWN_TIMEOUT_MS)
+
+  process.exit(0)
+}
+
 const boot = async () => {
   await connectDatabase()
   await startCatalogSync()
+  await startRelayerHealth()
+  await raceService.recoverInterrupted()
+  await recover()
+  process.once('SIGTERM', shutdown)
 
   server.listen(env.port, () => console.log(`[server]: Server is running at http://localhost:${env.port}`))
 }

@@ -91,7 +91,7 @@ contract DuckWekRaceTest is DuckWekBase {
         }
 
         vm.prank(operator);
-        race.joinBatch(roomId, orders, permits);
+        race.joinBatch(roomId, orders, permits, JOIN_GAS);
     }
 
     function _two(uint256 first, uint256 second) internal pure returns (uint256[] memory keys) {
@@ -210,7 +210,7 @@ contract DuckWekRaceTest is DuckWekBase {
         vm.expectEmit(true, true, false, true);
         emit Joined(roomId, alice, loadout);
         vm.prank(operator);
-        race.joinBatch(roomId, orders, permits);
+        race.joinBatch(roomId, orders, permits, JOIN_GAS);
     }
 
     function test_joinBatch_unlicensedPart_isReportedNotCharged() public {
@@ -220,7 +220,7 @@ contract DuckWekRaceTest is DuckWekBase {
         orders[0] = DuckWekVault.Order(alice, 2, 0, ROOM, _equip(1, 1), TICKET, 1);
         permits[0] = _permit(aliceKey);
         vm.prank(operator);
-        race.joinBatch(roomId, orders, permits);
+        race.joinBatch(roomId, orders, permits, JOIN_GAS);
         assertFalse(vault.joined(ROOM, alice));
         assertEq(usdc.balanceOf(alice), 100 * 1e6);
     }
@@ -270,7 +270,7 @@ contract DuckWekRaceTest is DuckWekBase {
         orders[1] = _joinOrder(alice, ROOM, 1);
         permits[1] = _permit(aliceKey);
         vm.prank(operator);
-        race.joinBatch(roomId, orders, permits);
+        race.joinBatch(roomId, orders, permits, JOIN_GAS);
         assertFalse(vault.joined(ROOM, broke));
         assertTrue(vault.joined(ROOM, alice));
         (,,,, uint16 players,,) = race.rooms(roomId);
@@ -285,7 +285,7 @@ contract DuckWekRaceTest is DuckWekBase {
         permits[0] = _noPermit();
         vm.recordLogs();
         vm.prank(operator);
-        race.joinBatch(roomId, orders, permits);
+        race.joinBatch(roomId, orders, permits, JOIN_GAS);
         assertEq(usdc.balanceOf(alice), 100 * 1e6);
         assertFalse(vault.joined(ROOM, alice));
         assertEq(vm.getRecordedLogs().length, 1);
@@ -301,7 +301,7 @@ contract DuckWekRaceTest is DuckWekBase {
         orders[0] = DuckWekVault.Order(alice, 2, 0, ROOM, _loadoutWithTemplate(0), TICKET, 2);
         permits[0] = _noPermit();
         vm.prank(operator);
-        race.joinBatch(roomId, orders, permits);
+        race.joinBatch(roomId, orders, permits, JOIN_GAS);
         assertEq(usdc.balanceOf(alice), 100 * 1e6 - TICKET);
         (,,,, uint16 players,,) = race.rooms(roomId);
         assertEq(players, 3);
@@ -315,7 +315,7 @@ contract DuckWekRaceTest is DuckWekBase {
         permits[0] = _permit(aliceKey);
         vm.prank(operator);
         vm.expectRevert(DuckWekRace.WrongOrder.selector);
-        race.joinBatch(roomId, orders, permits);
+        race.joinBatch(roomId, orders, permits, JOIN_GAS);
     }
 
     function test_joinBatch_wrongKind_reverts() public {
@@ -326,7 +326,7 @@ contract DuckWekRaceTest is DuckWekBase {
         permits[0] = _permit(aliceKey);
         vm.prank(operator);
         vm.expectRevert(DuckWekRace.WrongOrder.selector);
-        race.joinBatch(roomId, orders, permits);
+        race.joinBatch(roomId, orders, permits, JOIN_GAS);
     }
 
     function test_joinBatch_lengthMismatch_and_tooLarge_reverts() public {
@@ -335,12 +335,12 @@ contract DuckWekRaceTest is DuckWekBase {
         DuckWekVault.Permit[] memory permits = new DuckWekVault.Permit[](2);
         vm.prank(operator);
         vm.expectRevert(DuckWekRace.LengthMismatch.selector);
-        race.joinBatch(roomId, orders, permits);
+        race.joinBatch(roomId, orders, permits, JOIN_GAS);
         orders = new DuckWekVault.Order[](101);
         permits = new DuckWekVault.Permit[](101);
         vm.prank(operator);
         vm.expectRevert(DuckWekRace.BatchTooLarge.selector);
-        race.joinBatch(roomId, orders, permits);
+        race.joinBatch(roomId, orders, permits, JOIN_GAS);
     }
 
     function test_joinBatch_afterStart_reverts() public {
@@ -350,7 +350,7 @@ contract DuckWekRaceTest is DuckWekBase {
         DuckWekVault.Permit[] memory permits = new DuckWekVault.Permit[](0);
         vm.prank(operator);
         vm.expectRevert(abi.encodeWithSelector(DuckWekRace.WrongStatus.selector, DuckWekRace.Status.Started));
-        race.joinBatch(roomId, orders, permits);
+        race.joinBatch(roomId, orders, permits, JOIN_GAS);
     }
 
     function test_joinBatch_onlyOperator() public {
@@ -359,7 +359,7 @@ contract DuckWekRaceTest is DuckWekBase {
         DuckWekVault.Permit[] memory permits = new DuckWekVault.Permit[](0);
         vm.prank(stranger);
         vm.expectRevert(DuckWekRoles.NotOperator.selector);
-        race.joinBatch(roomId, orders, permits);
+        race.joinBatch(roomId, orders, permits, JOIN_GAS);
     }
 
     function test_chargeSelf_notCallableFromOutside() public {
@@ -384,7 +384,7 @@ contract DuckWekRaceTest is DuckWekBase {
         (DuckWekRace.Status status,, uint32 startBlock,, uint16 players,, bytes32 seed) = race.rooms(roomId);
         assertEq(uint8(status), uint8(DuckWekRace.Status.Started));
         assertEq(startBlock, 1_000);
-        assertEq(players, 4);
+        assertEq(players, 3);
         assertEq(seed, expectedSeed);
     }
 
@@ -504,7 +504,7 @@ contract DuckWekRaceTest is DuckWekBase {
         orders[0] = DuckWekVault.Order(alice, 2, 0, ROOM2, _loadoutWithTemplate(0), TICKET, 1);
         permits[0] = _noPermit();
         vm.prank(operator);
-        race.joinBatch(secondRoomId, orders, permits);
+        race.joinBatch(secondRoomId, orders, permits, JOIN_GAS);
         _start(secondRoomId);
         vm.prank(operator);
         race.finalize(secondRoomId, bytes32(0), _podium(alice, address(0), address(0)));
@@ -582,7 +582,7 @@ contract DuckWekRaceTest is DuckWekBase {
 
         vm.prank(operator);
         uint256 gasBefore = gasleft();
-        race.joinBatch(roomId, orders, permits);
+        race.joinBatch(roomId, orders, permits, JOIN_GAS);
         uint256 used = gasBefore - gasleft();
         emit log_named_uint("gas joinBatch 99 new players: permit + welcome mint + transferFrom (local EVM)", used);
         (,,,, uint16 players,,) = race.rooms(roomId);

@@ -33,7 +33,7 @@ export function PlayPage({ entry }: { entry?: 'create' } = {}) {
   const [busy, setBusy] = useState(false)
   const [walletOpen, setWalletOpen] = useState(false)
   const [starting, setStarting] = useState(false)
-  const live = useRoomLive(code)
+  const live = useRoomLive(code, { onAborted: () => say('The race could not start. Try again.', 3000) })
   const room = live.room
   const routed = useRef(false)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -134,10 +134,10 @@ export function PlayPage({ entry }: { entry?: 'create' } = {}) {
     }
   }
 
-  const payJoin = async (roomCode: string) => {
+  const payJoin = async (roomCode: string, shownPrice: string) => {
     setBusy(true)
     try {
-      const receipt = await pay({ kind: 'join_room', roomCode })
+      const receipt = await pay({ kind: 'join_room', roomCode, shownPrice })
 
       if (!receipt) return
 
@@ -179,10 +179,10 @@ export function PlayPage({ entry }: { entry?: 'create' } = {}) {
     }
   }
 
-  const createRoom = async (form: { name: string; trackId: number; maxDucks: number; fillBots: boolean }) => {
+  const createRoom = async (form: { name: string; trackId: number; maxDucks: number; fillBots: boolean; shownPrice: string }) => {
     setBusy(true)
     try {
-      const receipt = await pay({ kind: 'create_room', trackId: form.trackId, roomName: form.name, maxDucks: form.maxDucks, fillBots: form.fillBots })
+      const receipt = await pay({ kind: 'create_room', trackId: form.trackId, roomName: form.name, maxDucks: form.maxDucks, fillBots: form.fillBots, shownPrice: form.shownPrice })
 
       if (receipt && 'roomCode' in receipt && receipt.roomCode) {
         setCode(receipt.roomCode)
@@ -238,7 +238,7 @@ export function PlayPage({ entry }: { entry?: 'create' } = {}) {
   else if (walletState === 'needsSignIn') body = <SignInPrompt />
   else if (screen === 'splash') body = <Splash invite={invite ? room : null} onStart={() => setScreen('connect')} />
   else if (screen === 'connect') body = <Connect />
-  else if (screen === 'join' && room) body = <JoinTicket room={room} hasDuck={!!me?.duck} duckName={me?.duck?.name || ''} busy={busy} onPay={() => payJoin(room.code)} />
+  else if (screen === 'join' && room) body = <JoinTicket room={room} hasDuck={!!me?.duck} duckName={me?.duck?.name || ''} busy={busy} onPay={() => payJoin(room.code, room.ticketPrice)} />
   else if (screen === 'join' && live.error) body = <Missing text={live.error} onBack={() => { setCode(null); setScreen(me?.duck ? 'home' : 'hatch') }} />
   else if (screen === 'hatch') body = <Hatch draft={draft} setDraft={setDraft} onShuffle={() => { setDraft(randomDuck()); sound.play('shuffle') }} onKeep={keepDuck} inRoom={!!(code && inRoom)} roomCode={code} busy={busy} />
   else if (screen === 'home' && me?.duck) body = <Home duck={me.duck} onOpenDuck={() => setScreen('myduck')} onJoinCode={openCode} onHost={() => setScreen('create')} />

@@ -15,7 +15,7 @@ Fixed, immutable contracts. No proxy.
 `Settlement` and `USDCFaucet` are not part of this build. The Race records the standing root and mints the Badge; the Vault's welcome mint replaces the faucet.
 
 ```bash
-forge test        # 60 tests
+forge test        # 128 tests
 forge script script/Deploy.s.sol --rpc-url "$RPC_URL" --broadcast
 ./script/export-abi.sh
 ```

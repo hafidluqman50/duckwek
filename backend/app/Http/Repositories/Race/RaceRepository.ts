@@ -14,6 +14,20 @@ export class RaceRepository {
     return race.update(attributes)
   }
 
+  public async latest(roomId: number): Promise<Race | null> {
+    return Race.findOne({ where: { room_id: roomId }, order: [['id', 'DESC']] })
+  }
+
+  public async settling(): Promise<Race[]> {
+    return Race.findAll({ where: { status: 'settling' }, order: [['id', 'ASC']] })
+  }
+
+  public async settle(race: Race, transactionHash: string): Promise<boolean> {
+    const [settledCount] = await Race.update({ status: 'settled', settle_tx: transactionHash }, { where: { id: race.id, status: 'settling' } })
+
+    return settledCount > 0
+  }
+
   public async addTick(row: { room_id: number; race_id: string; seq: number; step: number; blk: string; positions: string; tx_hash: string | null; included_block: string | null; status: string; gas_limit: number; submit_to_receipt_ms: number }): Promise<RaceTick> {
     return RaceTick.create(row as any)
   }

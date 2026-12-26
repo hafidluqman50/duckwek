@@ -1,4 +1,5 @@
 import { Sequelize } from 'sequelize'
+import { SUPABASE_ROOT_CERTIFICATE } from './databaseCertificate'
 
 export const sequelize = new Sequelize(
   process.env.PGDATABASE || 'duckwek',
@@ -11,7 +12,7 @@ export const sequelize = new Sequelize(
     logging: false,
     define: { underscored: true, timestamps: true },
     pool: { max: 8, min: 2, idle: 30_000 },
-    dialectOptions: process.env.PGSSL === 'true' ? { ssl: { require: true, rejectUnauthorized: false } } : {},
+    dialectOptions: process.env.PGSSL === 'true' ? { ssl: { require: true, rejectUnauthorized: true, ca: SUPABASE_ROOT_CERTIFICATE } } : {},
   },
 )
 

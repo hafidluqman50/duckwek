@@ -242,41 +242,42 @@ export function CreateRoom({ onCreate, busy }: { onCreate: (room: { name: string
   return (
     <div className="anim-enter" style={{ position: 'absolute', inset: 0, padding: '12px 16px 14px', display: 'flex', flexDirection: 'column', gap: 10 }}>
       <Kicker>HOST A ROOM</Kicker>
-      <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11, fontWeight: 900, letterSpacing: 1 }}>
-        ROOM NAME
-        <input value={name} maxLength={40} onChange={(event) => setName(event.target.value)} style={{ height: 46, boxSizing: 'border-box', padding: '0 12px', border: '4px solid #000', borderRadius: 14, fontSize: 16, fontWeight: 800, color: '#1E1446', background: '#fff' }} />
-      </label>
-      <div style={{ fontSize: 11, fontWeight: 900, letterSpacing: 1 }}>PICK A TRACK</div>
-      {active.map((track) => {
-        const on = track.id === trackId
-        const geometry = buildTrackGeometry(track.path, track.closed, track.laps)
+      <div style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 10, paddingBottom: 4 }}>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11, fontWeight: 900, letterSpacing: 1 }}>
+          ROOM NAME
+          <input value={name} maxLength={40} onChange={(event) => setName(event.target.value)} style={{ height: 46, boxSizing: 'border-box', padding: '0 12px', border: '4px solid #000', borderRadius: 14, fontSize: 16, fontWeight: 800, color: '#1E1446', background: '#fff' }} />
+        </label>
+        <div style={{ fontSize: 11, fontWeight: 900, letterSpacing: 1 }}>PICK A TRACK</div>
+        {active.map((track) => {
+          const on = track.id === trackId
+          const geometry = buildTrackGeometry(track.path, track.closed, track.laps)
 
-        return (
-          <button key={track.slug} type="button" className="dw-btn" aria-pressed={on} onClick={() => setTrackId(track.id!)} style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '8px 10px', border: '4px solid #000', borderRadius: 18, color: '#1E1446', textAlign: 'left', background: on ? '#FFC93C' : '#fff', boxShadow: `0 ${on ? 5 : 2}px 0 #000` }}>
-            <TrackThumb pathData={geometry.d} />
-            <div style={{ flex: 1 }}>
-              <div style={{ fontFamily: 'var(--font-display)', fontSize: 20, lineHeight: 1 }}>{track.name}</div>
-              <div style={{ fontSize: 11, fontWeight: 800 }}>{(track.lengthM / 1000).toFixed(1)} km · {track.turns} turns · {track.laps} {track.laps > 1 ? 'laps' : 'lap'} · ~{Math.round((track.profile.lapTicks * track.laps * 0.3) / 1)} s</div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#5B4AB8' }}>{track.description.split('.')[0]}</div>
-            </div>
-          </button>
-        )
-      })}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', border: '4px dashed #1E1446', borderRadius: 18, color: '#1E1446' }}>
-        <div style={{ width: 92, height: 52, flex: 'none', borderRadius: 10, border: '2px dashed #1E1446', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, fontWeight: 900 }}>+</div>
-        <div style={{ flex: 1 }}><div style={{ fontFamily: 'var(--font-display)', fontSize: 20, lineHeight: 1 }}>Custom track</div><div style={{ fontSize: 11, fontWeight: 700 }}>Build & rent out tracks · creator keeps 50%</div></div>
-        <span style={{ padding: '4px 8px', borderRadius: 8, background: '#1E1446', color: '#fff', fontSize: 10, fontWeight: 900 }}>SOON</span>
+          return (
+            <button key={track.slug} type="button" className="dw-btn" aria-pressed={on} onClick={() => setTrackId(track.id!)} style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '8px 10px', border: '4px solid #000', borderRadius: 18, color: '#1E1446', textAlign: 'left', background: on ? '#FFC93C' : '#fff', boxShadow: `0 ${on ? 5 : 2}px 0 #000` }}>
+              <TrackThumb pathData={geometry.d} />
+              <div style={{ flex: 1 }}>
+                <div style={{ fontFamily: 'var(--font-display)', fontSize: 20, lineHeight: 1 }}>{track.name}</div>
+                <div style={{ fontSize: 11, fontWeight: 800 }}>{(track.lengthM / 1000).toFixed(1)} km · {track.turns} turns · {track.laps} {track.laps > 1 ? 'laps' : 'lap'} · ~{Math.round((track.profile.lapTicks * track.laps * 0.3) / 1)} s</div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#5B4AB8' }}>{track.description.split('.')[0]}</div>
+              </div>
+            </button>
+          )
+        })}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', border: '4px dashed #1E1446', borderRadius: 18, color: '#1E1446' }}>
+          <div style={{ width: 92, height: 52, flex: 'none', borderRadius: 10, border: '2px dashed #1E1446', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, fontWeight: 900 }}>+</div>
+          <div style={{ flex: 1 }}><div style={{ fontFamily: 'var(--font-display)', fontSize: 20, lineHeight: 1 }}>Custom track</div><div style={{ fontSize: 11, fontWeight: 700 }}>Build & rent out tracks · creator keeps 50%</div></div>
+          <span style={{ padding: '4px 8px', borderRadius: 8, background: '#1E1446', color: '#fff', fontSize: 10, fontWeight: 900 }}>SOON</span>
+        </div>
+        <div style={{ display: 'flex', gap: 6 }}>
+          {[20, 50, 100, 200].map((slotCount) => (
+            <button key={slotCount} type="button" className="dw-btn" aria-pressed={slots === slotCount} onClick={() => setSlots(slotCount)} style={{ flex: 1, height: 40, border: '3px solid #000', borderRadius: 12, fontSize: 14, fontWeight: 900, color: '#1E1446', background: slots === slotCount ? '#FFC93C' : '#fff' }}>{slotCount} ducks</button>
+          ))}
+        </div>
+        <button type="button" className="dw-btn" aria-pressed={bots} onClick={() => setBots(!bots)} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', background: '#fff', color: '#1E1446', border: '3px solid #000', borderRadius: 14, textAlign: 'left' }}>
+          <span style={{ flex: 1, fontSize: 14, fontWeight: 900 }}>Fill empty slots with bots</span>
+          <span style={{ width: 50, height: 28, borderRadius: 999, border: '3px solid #000', background: bots ? '#FFC93C' : '#C9B8FF', position: 'relative' }}><span style={{ position: 'absolute', top: 2, left: bots ? 24 : 2, width: 18, height: 18, borderRadius: '50%', background: '#fff', border: '2px solid #000', transition: 'left .15s' }} /></span>
+        </button>
       </div>
-      <div style={{ display: 'flex', gap: 6 }}>
-        {[20, 50, 100, 200].map((slotCount) => (
-          <button key={slotCount} type="button" className="dw-btn" aria-pressed={slots === slotCount} onClick={() => setSlots(slotCount)} style={{ flex: 1, height: 40, border: '3px solid #000', borderRadius: 12, fontSize: 14, fontWeight: 900, color: '#1E1446', background: slots === slotCount ? '#FFC93C' : '#fff' }}>{slotCount} ducks</button>
-        ))}
-      </div>
-      <button type="button" className="dw-btn" aria-pressed={bots} onClick={() => setBots(!bots)} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', background: '#fff', color: '#1E1446', border: '3px solid #000', borderRadius: 14, textAlign: 'left' }}>
-        <span style={{ flex: 1, fontSize: 14, fontWeight: 900 }}>Fill empty slots with bots</span>
-        <span style={{ width: 50, height: 28, borderRadius: 999, border: '3px solid #000', background: bots ? '#FFC93C' : '#C9B8FF', position: 'relative' }}><span style={{ position: 'absolute', top: 2, left: bots ? 24 : 2, width: 18, height: 18, borderRadius: '50%', background: '#fff', border: '2px solid #000', transition: 'left .15s' }} /></span>
-      </button>
-      <div style={{ flex: 1 }} />
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 900 }}><span>Track rent · {selectedTrack?.name}</span><span>{formatUsdc(selectedTrack?.rentPrice)} USDC</span></div>
       <Button height={58} disabled={busy || !name.trim() || !selectedTrack} onClick={() => onCreate({ name: name.trim(), trackId, maxDucks: slots, fillBots: bots, shownPrice: selectedTrack!.rentPrice })}>Create room · {formatUsdc(selectedTrack?.rentPrice)} USDC</Button>
     </div>

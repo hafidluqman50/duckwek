@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 2.5 |
+| **Version** | 2.6 |
 | **Status** | Draft — awaiting owner approval |
 | **Date Created** | 2026-12-14 |
 | **Last Updated** | 2026-12-26 |
@@ -21,6 +21,7 @@
 | 2.3 | 2026-12-26 | C3: the staging database was suspended, not deleted, and works again. C4: steps 3, 4 and 5 are done. C5: staging API and `test/e2e/` results |
 | 2.4 | 2026-12-26 | C5: the "Create room" screen scrolls and keeps its button visible; a third track in the catalog pushed the button below the screen |
 | 2.5 | 2026-12-26 | C5: the room name on the "Create room" screen starts empty with the placeholder "Name your room" |
+| 2.6 | 2026-12-26 | C5: the "Create room" button reads "Name your room first" while the name is empty |
 
 # Part A: Contracts
 
@@ -862,7 +863,7 @@ Production is not touched by this plan.
 | Staging page | Headers present; `eth_getLogs`, `eth_sendRawTransaction` and other websites get 403 |
 | `npm audit` | Backend: 17 to 2 (`uuid` through `sequelize`, moderate). Frontend: 33 remain, all through the wallet libraries, no fix without a breaking change |
 | `backend/test/e2e/` on the staging API, real database and Monad testnet (2026-12-26) | `flow`, `cheer`, `limit`, `cadence`, `withdraw` pass. One race with three players cost 0.400 MON in total. `withdraw` used a new creator track, "Withdraw Test" (token 3), which stays in the staging catalog |
-| "Create room" screen (`CreateRoom` in `Profile.tsx`) | The content above the price scrolls, the price and the button stay at the bottom. The room name starts empty, and the button is off until a name is typed. Checked with three tracks at 1440x740 and 500x640 |
+| "Create room" screen (`CreateRoom` in `Profile.tsx`) | The content above the price scrolls, the price and the button stay at the bottom. The room name starts empty, and the button is off and reads "Name your room first" until a name is typed. Checked with three tracks at 1440x740 and 500x640 |
 | Not tested | A full room from two phones (Part B, verification step 10), and a machine stop during a race on Fly (tested on a local chain only) |
 
 Gas charged on testnet:

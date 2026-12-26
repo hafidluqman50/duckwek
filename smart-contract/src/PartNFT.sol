@@ -4,6 +4,7 @@ pragma solidity 0.8.26;
 import {ERC721} from "@openzeppelin/contracts/token/ERC721/ERC721.sol";
 import {ERC2981} from "@openzeppelin/contracts/token/common/ERC2981.sol";
 import {DuckWekRoles} from "./DuckWekRoles.sol";
+import {SvgLib} from "./render/SvgLib.sol";
 import {IPartRenderer, IRender} from "./render/IRender.sol";
 
 contract PartNFT is ERC721, ERC2981, DuckWekRoles {
@@ -29,7 +30,10 @@ contract PartNFT is ERC721, ERC2981, DuckWekRoles {
     mapping(uint256 typeId => mapping(bytes32 key => int8)) internal _stat;
     mapping(uint256 tokenId => uint256 typeId) public typeOf;
     mapping(address holder => mapping(uint256 typeId => uint256 tokenId)) public licenseOf;
+    mapping(uint256 typeId => bool) public blocked;
     uint256 public nextId = 1;
+    uint96 public minPartPrice = 1_000_000;
+    uint96 public maxPartPrice = 100_000_000;
     address public minter;
     IPartRenderer public renderer;
     bool public rendererLocked;
@@ -37,6 +41,7 @@ contract PartNFT is ERC721, ERC2981, DuckWekRoles {
     event PartTypeCreated(uint256 indexed typeId, address indexed creator, bool platform, uint96 price, uint8 slot);
     event PartLicensed(address indexed to, uint256 indexed tokenId, uint256 indexed typeId);
     event PartActive(uint256 indexed typeId, bool active);
+    event PartPriceRangeSet(uint96 min, uint96 max);
     event StatAdded(bytes32 indexed key);
     event MinterSet(address minter);
     event RendererSet(address renderer);
@@ -53,6 +58,9 @@ contract PartNFT is ERC721, ERC2981, DuckWekRoles {
     error NotAllowed();
     error RendererIsLocked();
     error NoRenderer();
+    error Blocked(uint256 typeId);
+    error PriceOutOfRange(uint96 price);
+    error InvalidPriceRange();
     error ZeroAddress();
 
     constructor(address owner_) ERC721("DuckWek Part License", "WEKPART") DuckWekRoles(owner_) {
@@ -93,6 +101,14 @@ contract PartNFT is ERC721, ERC2981, DuckWekRoles {
         isStat[key] = true;
         statKeys.push(key);
         emit StatAdded(key);
+    }
+
+    function setPartPriceRange(uint96 min_, uint96 max_) external onlyOwner {
+        if (min_ == 0 || min_ > max_) revert InvalidPriceRange();
+
+        minPartPrice = min_;
+        maxPartPrice = max_;
+        emit PartPriceRangeSet(min_, max_);
     }
 
     // ─── Catalog ───
@@ -155,6 +171,10 @@ contract PartNFT is ERC721, ERC2981, DuckWekRoles {
 
         if (bytes(name).length == 0 || bytes(name).length > MAX_NAME) revert BadName();
 
+        if (!SvgLib.isPrintable(name)) revert BadName();
+
+        if (price < minPartPrice || price > maxPartPrice) revert PriceOutOfRange(price);
+
         if (keys.length != values.length || keys.length == 0) revert BadStats();
 
         typeId = _types.length;
@@ -184,6 +204,9 @@ contract PartNFT is ERC721, ERC2981, DuckWekRoles {
         PartType storage part = _types[typeId];
         bool allowed = msg.sender == owner() || (!part.platform && msg.sender == part.creator);
         if (!allowed) revert NotAllowed();
+
+        if (msg.sender == owner()) blocked[typeId] = !active;
+        else if (active && blocked[typeId]) revert Blocked(typeId);
 
         part.active = active;
         emit PartActive(typeId, active);

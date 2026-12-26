@@ -30,6 +30,7 @@ contract DuckWekRace is DuckWekRoles, ReentrancyGuard {
     Badge public immutable badge;
 
     uint256 public nextRoomId;
+    uint16 public minPlayers = 1;
     mapping(uint256 => Room) public rooms;
     mapping(bytes32 => uint256) public roomIdOf;
     mapping(uint256 => bytes32) public keyOf;
@@ -55,6 +56,7 @@ contract DuckWekRace is DuckWekRoles, ReentrancyGuard {
     );
     event Tick(uint256 indexed roomId, uint32 n);
     event Finalized(uint256 indexed roomId, bytes32 standingRoot, uint32 endBlock, address[3] podium);
+    event MinPlayersSet(uint16 minPlayers);
     event AchievementAwarded(uint256 indexed roomId, address indexed player, uint8 kind);
 
     error WrongStatus(Status current);
@@ -65,6 +67,10 @@ contract DuckWekRace is DuckWekRoles, ReentrancyGuard {
     error BatchTooLarge();
     error NotInRoom(address player);
     error DuplicatePodium();
+    error NotEnoughGas();
+    error TooFewPlayers(uint16 paidPlayers);
+    error InvalidMinPlayers();
+    error WrongPlayerCount(uint16 paidPlayers, uint16 fieldSize);
 
     string private constant TITLE_WINNER = "First Time Winner";
     string private constant TITLE_RUNNER_UP = "First Time Runner-up";
@@ -73,6 +79,15 @@ contract DuckWekRace is DuckWekRoles, ReentrancyGuard {
     constructor(address owner_, address vault_, address badge_) DuckWekRoles(owner_) {
         vault = DuckWekVault(vault_);
         badge = Badge(badge_);
+    }
+
+    // ─── Admin ───
+
+    function setMinPlayers(uint16 value) external onlyOwner {
+        if (value == 0) revert InvalidMinPlayers();
+
+        minPlayers = value;
+        emit MinPlayersSet(value);
     }
 
     // ─── Lifecycle ───
@@ -112,12 +127,12 @@ contract DuckWekRace is DuckWekRoles, ReentrancyGuard {
 
     // slither-disable-start reentrancy-no-eth,reentrancy-benign
     // slither-disable-start calls-loop
-    function joinBatch(uint256 roomId, DuckWekVault.Order[] calldata orders, DuckWekVault.Permit[] calldata permits)
-        external
-        onlyOperator
-        whenNotPaused
-        nonReentrant
-    {
+    function joinBatch(
+        uint256 roomId,
+        DuckWekVault.Order[] calldata orders,
+        DuckWekVault.Permit[] calldata permits,
+        uint256 joinGas
+    ) external onlyOperator whenNotPaused nonReentrant {
         Room storage room = rooms[roomId];
         if (room.status != Status.Open) revert WrongStatus(room.status);
 
@@ -132,7 +147,9 @@ contract DuckWekRace is DuckWekRoles, ReentrancyGuard {
             DuckWekVault.Order calldata order = orders[orderIndex];
             if (order.kind != uint8(DuckWekVault.Kind.JOIN_ROOM) || order.roomKey != roomKey) revert WrongOrder();
 
-            try this.chargeSelf(order, permits[orderIndex]) {
+            if (gasleft() < joinGas + joinGas / 32) revert NotEnoughGas();
+
+            try this.chargeSelf{gas: joinGas}(order, permits[orderIndex]) {
                 ++paid;
                 emit Joined(roomId, order.payer, order.loadout);
             } catch (bytes memory reason) {
@@ -158,10 +175,14 @@ contract DuckWekRace is DuckWekRoles, ReentrancyGuard {
         Room storage room = rooms[roomId];
         if (room.status != Status.Open) revert WrongStatus(room.status);
 
+        uint16 paidPlayers = room.players;
+        if (paidPlayers < minPlayers) revert TooFewPlayers(paidPlayers);
+
+        if (players < paidPlayers) revert WrongPlayerCount(paidPlayers, players);
+
         bytes32 seed = keccak256(abi.encode(block.prevrandao, keyOf[roomId], players));
         room.status = Status.Started;
         room.startBlock = uint32(block.number);
-        room.players = players;
         room.seed = seed;
         emit Started(roomId, uint32(block.number), players, participantsRoot, seed, engineVersion);
     }
@@ -206,7 +227,7 @@ contract DuckWekRace is DuckWekRoles, ReentrancyGuard {
 
             achieved[podiumPlayer] = earnedBits | achievementBit;
             // slither-disable-next-line unused-return
-            badge.award(podiumPlayer, bytes32(roomId), uint64(roomId), uint16(place + 1), room.trackId, _title(place));
+            badge.award(podiumPlayer, roomKey, uint64(roomId), uint16(place + 1), room.trackId, _title(place));
             emit AchievementAwarded(roomId, podiumPlayer, place);
         }
 

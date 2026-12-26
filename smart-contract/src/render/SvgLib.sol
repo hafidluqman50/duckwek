@@ -8,6 +8,15 @@ library SvgLib {
     bytes16 private constant HEX = "0123456789abcdef";
     bytes16 private constant HEX_UPPER = "0123456789ABCDEF";
 
+    function isPrintable(string memory text) internal pure returns (bool) {
+        bytes memory raw = bytes(text);
+        for (uint256 index; index < raw.length; ++index) {
+            if (uint8(raw[index]) < 0x20 || uint8(raw[index]) > 0x7e) return false;
+        }
+
+        return true;
+    }
+
     // slither-disable-start assembly
     function clean(string memory text) internal pure returns (string memory) {
         bytes memory source = bytes(text);

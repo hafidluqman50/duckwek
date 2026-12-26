@@ -279,7 +279,7 @@ export function CreateRoom({ onCreate, busy }: { onCreate: (room: { name: string
         </button>
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 900 }}><span>Track rent · {selectedTrack?.name}</span><span>{formatUsdc(selectedTrack?.rentPrice)} USDC</span></div>
-      <Button height={58} disabled={busy || !name.trim() || !selectedTrack} onClick={() => onCreate({ name: name.trim(), trackId, maxDucks: slots, fillBots: bots, shownPrice: selectedTrack!.rentPrice })}>Create room · {formatUsdc(selectedTrack?.rentPrice)} USDC</Button>
+      <Button height={58} disabled={busy || !name.trim() || !selectedTrack} onClick={() => onCreate({ name: name.trim(), trackId, maxDucks: slots, fillBots: bots, shownPrice: selectedTrack!.rentPrice })}>{name.trim() ? `Create room · ${formatUsdc(selectedTrack?.rentPrice)} USDC` : 'Name your room first'}</Button>
     </div>
   )
 }

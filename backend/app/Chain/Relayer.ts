@@ -108,6 +108,7 @@ export class UnknownOutcomeError extends Error {
 
 const CONFIRM_TIMEOUT_MS = 20_000
 const CONFIRM_POLL_MS = 400
+const DROPPED_POLLS = 5
 const SYNC_TIMEOUT_CODE = 4
 const FINISHED_STATUS = 3
 const OPEN_STATUS = 1
@@ -149,25 +150,23 @@ class Relayer {
 
   private async sendTx(to: Address, data: Hex, gas: bigint, onSigned?: OnSigned, sendsOnce = false): Promise<{ succeeded: boolean; transaction: TxResult }> {
     const nonce = await this.takeNonce()
-    let sentHash: Hex | null = null
 
     try {
       const raw = await operator.signTransaction({ type: 'eip1559', chainId: env.chainId, to, data, gas, nonce, value: 0n, ...FEES } as any)
 
       if (onSigned) await onSigned({ hash: keccak256(raw as Hex), nonce })
 
-      sentHash = keccak256(raw as Hex)
-      const receipt = await this.sendAndConfirm(raw as Hex)
+      const receipt = await this.sendAndConfirm(raw as Hex, nonce, sendsOnce)
 
       return { succeeded: isSuccess(receipt), transaction: toTxResult(receipt) }
     } catch (error) {
       this.resync()
 
-      throw sendsOnce && sentHash ? new UnknownOutcomeError(sentHash) : error
+      throw error
     }
   }
 
-  private async sendAndConfirm(raw: Hex): Promise<any> {
+  private async sendAndConfirm(raw: Hex, nonce: number, sendsOnce: boolean): Promise<any> {
     try {
       const receipt = await sendClient.request({ method: 'eth_sendRawTransactionSync', params: [raw] } as any)
 
@@ -175,10 +174,36 @@ class Relayer {
     } catch (error) {
       const code = rpcCodeOf(error)
 
-      if (error instanceof UnknownOutcomeError || (code !== null && code !== SYNC_TIMEOUT_CODE)) throw error
+      if (error instanceof UnknownOutcomeError) throw error
 
-      return this.waitForReceipt(keccak256(raw))
+      if (code === null || code === SYNC_TIMEOUT_CODE) return this.waitForReceipt(keccak256(raw))
+
+      const receipt = sendsOnce ? await this.receiptUnlessDropped(keccak256(raw), nonce) : null
+
+      if (!receipt) throw error
+
+      return receipt
     }
+  }
+
+  private async receiptUnlessDropped(hash: Hex, nonce: number): Promise<any | null> {
+    const startedAt = Date.now()
+    let droppedPolls = 0
+
+    while (Date.now() - startedAt < CONFIRM_TIMEOUT_MS) {
+      const isNonceSpent = await this.isNonceSpent(nonce).catch(() => false)
+      const receipt = await sendClient.request({ method: 'eth_getTransactionReceipt', params: [hash] } as any).catch(() => undefined)
+
+      if (receipt) return receipt
+
+      droppedPolls = isNonceSpent && receipt === null ? droppedPolls + 1 : 0
+
+      if (droppedPolls >= DROPPED_POLLS) return null
+
+      await new Promise((resolve) => setTimeout(resolve, CONFIRM_POLL_MS))
+    }
+
+    throw new UnknownOutcomeError(hash)
   }
 
   private async waitForReceipt(hash: Hex): Promise<any> {
@@ -241,7 +266,7 @@ class Relayer {
   }
 
   createRoom(order: OrderArg, permit: PermitArg, onSigned: OnSigned): Promise<TxResult> {
-    return this.write('createRoom', addresses.race, raceAbi, 'createRoom', [order, permit], { onSigned })
+    return this.write('createRoom', addresses.race, raceAbi, 'createRoom', [order, permit], { onSigned, sendsOnce: true })
   }
 
   chainRoomIdOf(transaction: TxResult): number {
@@ -262,7 +287,7 @@ class Relayer {
   }
 
   joinBatch(chainRoomId: number, orders: OrderArg[], permits: PermitArg[], joinGas: bigint, onSigned: OnSigned): Promise<TxResult> {
-    return this.write(`joinBatch(${orders.length})`, addresses.race, raceAbi, 'joinBatch', [BigInt(chainRoomId), orders, permits, joinGas], { extraGas: JOIN_BATCH_EXTRA_GAS, onSigned })
+    return this.write(`joinBatch(${orders.length})`, addresses.race, raceAbi, 'joinBatch', [BigInt(chainRoomId), orders, permits, joinGas], { extraGas: JOIN_BATCH_EXTRA_GAS, onSigned, sendsOnce: true })
   }
 
   joinResults(transaction: TxResult): { joined: Set<string>; failed: Map<string, string> } {
@@ -334,7 +359,7 @@ class Relayer {
   }
 
   withdraw(withdrawal: { owner: Address; to: Address; amount: bigint; nonce: bigint; deadline: bigint }, signature: Hex, onSigned: OnSigned): Promise<TxResult> {
-    return this.write('withdraw', addresses.vault, vaultAbi, 'withdrawWithSig', [withdrawal, signature], { onSigned })
+    return this.write('withdraw', addresses.vault, vaultAbi, 'withdrawWithSig', [withdrawal, signature], { onSigned, sendsOnce: true })
   }
 
   createCreatorPart(part: CreatePartArg, onSigned: OnSigned): Promise<TxResult> {

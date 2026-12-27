@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import http from 'node:http'
-import { createPublicClient, encodeFunctionData, http as httpTransport, parseAbi, type Address, type Hex } from 'viem'
+import { createPublicClient, createWalletClient, encodeFunctionData, http as httpTransport, parseAbi, type Address, type Hex } from 'viem'
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts'
 import { createRepositories } from './repositories'
 
@@ -122,6 +122,7 @@ export async function setup(chain: 'local' | 'configured' = 'local') {
   const { MarketNames } = await import('@Services/Shop/MarketNames')
   const { CircuitService } = await import('@Services/Circuit/CircuitService')
   const { RaceService } = await import('@Services/Race/RaceService')
+  const { WithdrawService } = await import('@Services/Withdraw/WithdrawService')
   const { RoomService } = await import('@Services/Room/RoomService')
   const { AuthNonceDTO } = await import('@DTOs/AuthNonceDTO')
   const { AuthVerifyDTO } = await import('@DTOs/AuthVerifyDTO')
@@ -134,6 +135,7 @@ export async function setup(chain: 'local' | 'configured' = 'local') {
   const shopService = new ShopService(repositories.paymentRepository, repositories.catalogRepository, repositories.duckRepository, repositories.roomRepository, repositories.catalogSync, marketNames)
   const circuitService = new CircuitService(repositories.paymentRepository, repositories.catalogSync, marketNames)
   const orderService = new OrderService(repositories.paymentRepository, repositories.roomRepository, repositories.catalogRepository, repositories.duckRepository, repositories.authNonceRepository, repositories.playerRepository, shopService, circuitService)
+  const withdrawService = new WithdrawService(repositories.paymentRepository)
   const roomService = new RoomService(repositories.roomRepository, repositories.duckRepository, {} as any)
   const createRaceService = () => new RaceService(repositories.roomRepository, repositories.raceRepository, repositories.duckRepository, repositories.catalogRepository, roomService, repositories.paymentRepository)
   const client = createPublicClient({ transport: httpTransport(chain === 'local' ? ANVIL_URL : process.env.RPC_URL) })
@@ -196,9 +198,24 @@ export async function setup(chain: 'local' | 'configured' = 'local') {
     return { code: roomCode as string, host: host.address.toLowerCase() }
   }
 
+  const spendOperatorNonce = async () => {
+    const hash = await createWalletClient({ account: privateKeyToAccount(OPERATOR_KEY), transport: httpTransport(ANVIL_URL) }).sendTransaction({ chain: null, to: OWNER, value: 0n })
+
+    await client.waitForTransactionReceipt({ hash, pollingInterval: 20 })
+  }
+
+  const withdraw = async (account: PrivateKeyAccount) => {
+    const parties = { owner: account.address.toLowerCase() as Address, to: account.address }
+    const { withdrawal, typedData } = (await withdrawService.prepare(parties as any)) as any
+    const amounts = { amount: BigInt(withdrawal.amount), nonce: BigInt(withdrawal.nonce), deadline: BigInt(withdrawal.deadline) }
+    const signature = await account.signTypedData({ ...typedData, message: { ...typedData.message, ...amounts } })
+
+    return withdrawService.submit({ owner: parties.owner, signature, withdrawal: { ...withdrawal, ...amounts } } as any)
+  }
+
   const roomRow = (code: string) => tables.rooms.find((room) => room.code === code)!
 
-  return { tables, repositories, client, authService, orderService, shopService, circuitService, raceService: createRaceService(), createRaceService, mint, revokeAllowance, balanceOf, typeCount, requestSession, signSession, verifySession, signIn, newPlayer, openRoom, join, buyPart, newRoom, roomRow }
+  return { tables, repositories, client, authService, orderService, shopService, circuitService, raceService: createRaceService(), createRaceService, mint, revokeAllowance, balanceOf, typeCount, requestSession, signSession, verifySession, signIn, newPlayer, openRoom, join, buyPart, newRoom, roomRow, spendOperatorNonce, withdraw }
 }
 
 export const failureOf = (attempt: Promise<unknown>): Promise<string> => attempt.then(() => 'accepted', (error: Error) => error.message)

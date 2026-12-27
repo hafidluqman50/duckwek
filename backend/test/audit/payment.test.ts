@@ -17,6 +17,26 @@ run('payment', async () => {
   assert.equal(await world.balanceOf(joiner.address), 5n * USDC - 100_000n)
   assert.ok(players.some((player) => player.address === joiner.address.toLowerCase()))
 
+  const brokenHost = await world.newPlayer(5n * USDC)
+  network.brokenReplies = 1
+  const broken = await world.openRoom(brokenHost.address)
+  assert.equal(await world.balanceOf(brokenHost.address), 4n * USDC, 'an RPC error must not charge twice')
+  assert.ok(rooms.some((room) => room.code === broken.roomCode), 'a paid room exists after an RPC error')
+
+  const crowd = await Promise.all([1, 2, 3].map(() => world.newPlayer(5n * USDC)))
+  network.brokenReplies = 1
+  await Promise.all(crowd.map((player) => world.join(player.address, broken.roomCode)))
+
+  for (const player of crowd) {
+    assert.equal(await world.balanceOf(player.address), 5n * USDC - 100_000n, 'one ticket after an RPC error')
+    assert.ok(players.some((row) => row.address === player.address.toLowerCase()), 'a paid player is in the room')
+  }
+
+  await world.spendOperatorNonce()
+  const lateHost = await world.newPlayer(5n * USDC)
+  await world.openRoom(lateHost.address)
+  assert.equal(await world.balanceOf(lateHost.address), 4n * USDC, 'a refused transaction is sent again')
+
   const buyer = await world.newPlayer(5n * USDC)
   network.hiddenReceipts = true
   network.lostSyncReplies = 1

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 3.6 |
+| **Version** | 3.7 |
 | **Status** | Draft — awaiting owner approval |
 | **Date Created** | 2026-11-16 |
 | **Last Updated** | 2026-12-27 |
@@ -20,6 +20,7 @@
 | 3.4 | 2026-12-27 | §1.1 D9, new §3.7, §4, §5.4, §7, §8 steps 8 to 11: owner decided that a part is sold in the DuckWek Market only. The fixes for the contract audit of 2026-12-26 are added. §3.3: name characters. §4: `DuckWekVault` changes too |
 | 3.5 | 2026-12-27 | §3.7 R6, §4, §5.4, §8 step 10: R6 is not built, because it opens an older audit finding again. The permit gets 200,000 gas instead of 150,000, after a measurement. *As built*: the audit fixes |
 | 3.6 | 2026-12-27 | *As built*: three backend bugs found by the review of the changed lines |
+| 3.7 | 2026-12-27 | *As built*: new testnet contracts |
 
 > **Read first:** `AGENTS.md`, this plan, `0028` (building a circuit). Visual spec: the owner's design export of 2026-12-26 (`market-end-to-end`, screens 01–03, 05–09, 11–12, 19). Draft: no code until Approved.
 
@@ -480,3 +481,16 @@ The draft of a part or a circuit is kept while the player moves between Market s
 **Found by the review of the changed lines, fixed:** every part was stored with payment nonce 0, and the database allows a wallet and nonce once, so a wallet could publish only one part, ever; the test repository now has the same rule. Buying a part is sent once too (R7), because an RPC error after sending took the money and marked the purchase as failed. Changes in My shop stop when the relayer is low on MON, as publishing does.
 
 **Open, outside this plan:** creating a room, joining and withdrawing still have the RPC error case above.
+
+**Testnet contracts, deployed 2026-12-27** with the owner key `0x5617…CAE4` through the Alchemy RPC. `CheckDeploy` OK, all eight verified on MonadVision and Monadscan. They replace the addresses of `0026` C5. MockUSDC stays `0x13c1E35Da2A4fD71Bc04EB06B67c8a2D49239eFb` and accepts welcome mints from the new Vault only. The staging rows of the old contracts are copied to the schema `archive_20261227` and then cleared; players and their ducks stay.
+
+| Contract | Address |
+|---|---|
+| TrackNFT | `0x8678d7308D9DB1123Fa2b9D3b688aDA78273B6CA` |
+| PartNFT | `0xCa74dd84B90d2611c5A293D09190B0685d1CB984` |
+| Badge | `0xb5C4749270f7b53cF9DCa9F285990aA20712610d` |
+| DuckWekVault | `0x5d7b1942F6f874cc0ec5564Ef00e4d36Ad223223` |
+| DuckWekRace | `0xEd63431Def8fC38F1eC2083d513443CaE4Fa3556` |
+| PartRenderer | `0x6Cce41b08A509D92bc71eD062428B9200A5940Ae` |
+| TrackRenderer | `0xfF4359cf2f2E8946Ff14ebFE1354A3B07813766d` |
+| BadgeRenderer | `0x442846097454823523bd7946Da9D3d9DEEB6CA25` |

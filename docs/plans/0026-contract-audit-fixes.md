@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| **Version** | 2.6 |
+| **Version** | 2.7 |
 | **Status** | Draft — awaiting owner approval |
 | **Date Created** | 2026-12-14 |
-| **Last Updated** | 2026-12-26 |
+| **Last Updated** | 2026-12-27 |
 
 | Version | Date | Change |
 |---|---|---|
@@ -22,6 +22,7 @@
 | 2.4 | 2026-12-26 | C5: the "Create room" screen scrolls and keeps its button visible; a third track in the catalog pushed the button below the screen |
 | 2.5 | 2026-12-26 | C5: the room name on the "Create room" screen starts empty with the placeholder "Name your room" |
 | 2.6 | 2026-12-26 | C5: the "Create room" button reads "Name your room first" while the name is empty |
+| 2.7 | 2026-12-27 | New C6: after an RPC error, creating a room, joining and withdrawing look for the receipt instead of sending again (owner approved) |
 
 # Part A: Contracts
 
@@ -886,3 +887,40 @@ New testnet contracts, owner `0x5617…CAE4`, `CheckDeploy` OK, deployed through
 | PartRenderer | `0x0000d0BA043F23b151B3041d704751FF89B97788` |
 | TrackRenderer | `0x5b9381De9ebe7286f632561E917b2D1F938476af` |
 | BadgeRenderer | `0x46E1cddFdEEAe446c1a47690C1A7f356cA0ce61F` |
+
+## C6. An RPC error after sending (2026-12-27)
+
+**Problem.** B-B covers a lost reply, but not a reply that is an error. When the RPC accepts a transaction and then answers with an error code, `Relayer.write` sends again. The second attempt is refused ("already used"), and the payment is stored as failed although the player paid. Proven for `createRoom`: 1 USDC is gone and there is no room. In a join batch the second attempt marks every player as failed. Buying a part and publishing were fixed in `0015` §3.7 R7.
+
+**Definition of done.** After such an error the room exists, the player is in the room, and the withdrawal is confirmed, each paid once. A transaction that the network really refused is still sent again.
+
+**Impacted files.** `backend/app/Chain/Relayer.ts` (MODIFY), `backend/test/audit/{harness,payment.test,market.test}.ts` (MODIFY). No contract, database or screen changes.
+
+**Code shape, `Relayer.ts`:**
+
+```ts
+// Before: with sendsOnce, any error after signing became UnknownOutcomeError at once
+// After
+private async sendAndConfirm(raw: Hex, nonce: number, sendsOnce: boolean): Promise<any>
+// error code from the RPC and sendsOnce: look for the receipt; no receipt because it was dropped: throw the RPC error, so write() may send again
+private async receiptUnlessDropped(hash: Hex, nonce: number): Promise<any | null>
+// polls for 20 s. Receipt: return it. Nonce used by another transaction in 5 polls in a row and still no receipt: null. Neither: UnknownOutcomeError, and reconcilePayments finishes the payment later
+
+createRoom, joinBatch, withdraw: options gain sendsOnce: true
+```
+
+**Reuse check.** `waitForReceipt` waits for a transaction that was accepted; it cannot tell that one was dropped. `isNonceSpent` is reused.
+
+```mermaid
+flowchart TD
+  A[Simulate] --> B[Sign, store the hash, send] --> C{RPC answer}
+  C -->|receipt| D[Paid: room, seat or withdrawal]
+  C -->|error| E{Receipt of that hash?}
+  E -->|yes| D
+  E -->|no, the nonce went to another transaction| A
+  E -->|not known after 20 s| F[Being confirmed, finished by the recovery]
+```
+
+**Verification.** `payment.test.ts` and `market.test.ts` with an RPC that accepts and then answers -32603: room, single join, batch of joins, withdrawal; each is paid once and confirmed. An operator nonce that is out of step is still repaired by a second attempt. All tests in `test/audit/`, then `flow` and `market` on staging.
+
+`start`, `tick` and `finalize` are not changed: no player pays in them.

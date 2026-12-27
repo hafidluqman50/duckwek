@@ -85,17 +85,20 @@ run('market', async () => {
   assert.equal(payments.at(-1)!.status, 'confirmed')
 
   network.brokenReplies = 1
-  assert.match(await failureOf(publish(buyer.address, { name: 'Broken Reply' })), /being confirmed/)
-  await world.orderService.reconcilePayments()
+  await publish(buyer.address, { name: 'Broken Reply' })
   const typeCount = await world.typeCount()
-  assert.equal(parts.filter((part) => part.name === 'Broken Reply').length, 1, 'recovery finishes the part after an RPC error')
+  assert.equal(parts.filter((part) => part.name === 'Broken Reply').length, 1, 'the part is there after an RPC error')
   assert.equal(Number(typeCount), parts.at(-1)!.type_id + 1, 'the chain has the part once')
   const shopper = await world.newPlayer(5n * USDC)
   network.brokenReplies = 1
-  assert.match(await failureOf(world.buyPart(shopper.address, typeId)), /confirmed/)
-  await world.orderService.reconcilePayments()
+  await world.buyPart(shopper.address, typeId)
   assert.equal(await world.balanceOf(shopper.address), 2n * USDC, 'the part is paid once')
   assert.equal(licenses.filter((row) => row.type_id === typeId && row.address === shopper.address.toLowerCase()).length, 1, 'the paid part arrives after an RPC error')
+  const creatorBefore = await world.balanceOf(creator.address)
+  network.brokenReplies = 1
+  await world.withdraw(creator)
+  assert.equal((await world.balanceOf(creator.address)) - creatorBefore, 5_100_000n, 'withdrawn once after an RPC error')
+  assert.equal(payments.at(-1)!.status, 'confirmed')
   assert.match(await failureOf(build(creator, { name: 'Loop <1>' })), /plain letters/)
   assert.match(await failureOf(build(creator, { name: 'Spa' })), /real circuit/)
   assert.match(await failureOf(build(creator, { segments: '0x0f0f0f' })), /does not close/)

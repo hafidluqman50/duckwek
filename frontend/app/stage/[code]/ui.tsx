@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import { useRoomLive } from '@/lib/useRoomLive'
-import { buildTrackGeometry, pointAtFraction, pathFractionAt, TURNS, type TrackGeo } from '@/lib/track'
+import { buildTrackGeometry, pointAtFraction, pathFractionAt, roadWidthOf, FULL_ROAD_WIDTH, TURNS, type TrackGeo } from '@/lib/track'
 import type { GridEntrant } from '@/lib/types'
 import { DuckSvg, MiniDuck } from '@/components/duck/DuckSvg'
 import { sound } from '@/lib/sound'
@@ -52,7 +52,7 @@ const KEPT_SAMPLES = 14
 
 interface Sample { step: number; positions: Float64Array }
 
-function RaceLayer({ geometry, entrants, positions, step, energies, isCrowded, topThree }: { geometry: TrackGeo; entrants: GridEntrant[]; positions: number[]; step: number; energies: number[]; isCrowded: boolean; topThree: { index: number; label: string }[] }) {
+function RaceLayer({ geometry, roadScale, entrants, positions, step, energies, isCrowded, topThree }: { geometry: TrackGeo; roadScale: number; entrants: GridEntrant[]; positions: number[]; step: number; energies: number[]; isCrowded: boolean; topThree: { index: number; label: string }[] }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const tagElements = useRef(new Map<number, HTMLDivElement>())
   const playback = useRef({ samples: [] as Sample[], position: 0, stepMs: STEP_MS, receivedAt: 0 })
@@ -132,7 +132,7 @@ function RaceLayer({ geometry, entrants, positions, step, energies, isCrowded, t
 
           const from = lower ? lower.positions[gridIndex] : 0
           const progress = from + (upper.positions[gridIndex] - from) * Math.max(0, Math.min(1, fraction))
-          const lateral = entrant.human ? ((gridIndex * 29) % 30) - 15 : ((gridIndex * 53) % 70) - 35
+          const lateral = (entrant.human ? ((gridIndex * 29) % 30) - 15 : ((gridIndex * 53) % 70) - 35) * roadScale
           const point = pointAtFraction(geometry, pathFractionAt(geometry, progress / 10000), lateral)
           const item = items[itemIndex]
           item.x = point.x
@@ -179,7 +179,7 @@ function RaceLayer({ geometry, entrants, positions, step, energies, isCrowded, t
       cancelAnimationFrame(animationFrame)
       resizeObserver.disconnect()
     }
-  }, [geometry, entrants, duckWidth])
+  }, [geometry, roadScale, entrants, duckWidth])
 
   const offScreen = 'translate3d(-300px, -300px, 0)'
 
@@ -208,6 +208,7 @@ export function StagePage({ code }: { code: string }) {
   }, [joinUrl])
 
   const geometry = useMemo(() => (room ? buildTrackGeometry(room.track.path, room.track.closed, room.track.laps, TURNS[room.track.slug] || []) : null), [room])
+  const roadScale = useMemo(() => (room ? roadWidthOf(room.track.path, room.track.closed) / FULL_ROAD_WIDTH : 1), [room])
 
   useEffect(() => {
     sound.setVolume(0.9)
@@ -381,16 +382,16 @@ export function StagePage({ code }: { code: string }) {
         {phase === 'race' && grid && (
           <div style={{ animation: 'dwShake .55s ease-out .05s both', position: 'absolute', inset: 0, background: '#241858' }}>
             <svg viewBox={`0 0 ${STAGE_WIDTH} ${STAGE_HEIGHT}`} width={STAGE_WIDTH} height={STAGE_HEIGHT} style={{ position: 'absolute', left: 0, top: 0 }} aria-hidden>
-              <path d={geometry.d} fill="none" stroke="#000000" strokeWidth="150" strokeLinecap="round" strokeLinejoin="round" />
-              <path d={geometry.d} fill="none" stroke="#836EF9" strokeWidth="134" strokeLinecap="round" strokeLinejoin="round" />
-              <path d={geometry.d} fill="none" stroke="#9D8CFB" strokeWidth="80" strokeLinecap="round" strokeLinejoin="round" opacity="0.6" />
+              <path d={geometry.d} fill="none" stroke="#000000" strokeWidth={150 * roadScale} strokeLinecap="round" strokeLinejoin="round" />
+              <path d={geometry.d} fill="none" stroke="#836EF9" strokeWidth={134 * roadScale} strokeLinecap="round" strokeLinejoin="round" />
+              <path d={geometry.d} fill="none" stroke="#9D8CFB" strokeWidth={80 * roadScale} strokeLinecap="round" strokeLinejoin="round" opacity="0.6" />
               <path d={geometry.d} fill="none" stroke="#ffffff" strokeWidth="4" strokeDasharray="26 44" opacity="0.5" style={{ animation: 'dwFlow 1s linear infinite' }} />
             </svg>
             <div aria-hidden style={{ position: 'absolute', left: finish.x, top: finish.y, width: 30, height: 150, transform: `rotate(${finish.angle}deg)`, background: `${CHECKER} 0 0 / 30px 30px`, border: '4px solid #000000' }} />
             {geometry.turns.map((turn) => (
               <div key={turn.n} aria-hidden style={{ position: 'absolute', left: Math.round(turn.x + 48), top: Math.round(turn.y - 72), width: 44, height: 44, borderRadius: '50%', background: '#1E1446', border: '3px solid #ffffff', color: '#ffffff', fontSize: 18, fontWeight: 900, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{turn.n}</div>
             ))}
-            <RaceLayer geometry={geometry} entrants={entrants} positions={positions} step={tick?.n ?? tick?.t ?? 0} energies={tick?.en ?? []} isCrowded={isCrowded} topThree={standings.slice(0, 3).map((standing, placeIndex) => ({ index: standing.index, label: `${placeIndex + 1} ${entrants[standing.index]?.name ?? ''}` }))} />
+            <RaceLayer geometry={geometry} roadScale={roadScale} entrants={entrants} positions={positions} step={tick?.n ?? tick?.t ?? 0} energies={tick?.en ?? []} isCrowded={isCrowded} topThree={standings.slice(0, 3).map((standing, placeIndex) => ({ index: standing.index, label: `${placeIndex + 1} ${entrants[standing.index]?.name ?? ''}` }))} />
             <div style={{ position: 'absolute', left: 40, top: 30, zIndex: 3000, background: '#1E1446', border: '5px solid #000000', borderRadius: 28, boxShadow: '0 8px 0 #000000', padding: '16px 26px', display: 'flex', flexDirection: 'column', gap: 4 }}>
               <div style={{ fontSize: 20, fontWeight: 900, letterSpacing: 3, color: '#C9B8FF' }}>{code} · {trackName}</div>
               <div style={{ fontFamily: DISPLAY, fontSize: 44, color: '#FFC93C' }}>LAP {currentLap} / {room.track.laps}</div>

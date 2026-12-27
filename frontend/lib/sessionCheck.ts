@@ -1,5 +1,8 @@
+import { keccak256, stringToHex } from 'viem'
 import type { SessionTypedData } from '@/http/auth/authApi'
 import type { WithdrawalTypedData } from '@/http/profile/profileApi'
+import type { ShopAction } from '@/http/shop/shopApi'
+import type { CircuitForm } from '@/http/circuits/circuitsApi'
 
 export interface ExpectedPermit {
   owner: string
@@ -37,4 +40,35 @@ export function assertWithdrawal(typedData: WithdrawalTypedData, expected: Expec
   const isToThePlayer = isSameAddress(message.owner, expected.owner) && isSameAddress(message.to, expected.owner) && BigInt(message.amount) === expected.amount
 
   if (!isForThisApp || !isToThePlayer) throw new Error(WITHDRAWAL_MISMATCH)
+}
+
+export interface SignedTypedData {
+  domain: { name: string; version: string; chainId: number; verifyingContract: `0x${string}` }
+  types: Record<string, { name: string; type: string }[]>
+  primaryType: string
+  message: Record<string, string | number | boolean>
+}
+
+const CHANGE_MISMATCH = 'This request does not match what the page shows. Nothing was signed.'
+
+export function assertShopAction(typedData: SignedTypedData, expected: { owner: string; action: ShopAction; partContract: string; trackContract: string; chainId: number }): void {
+  const { domain, message, primaryType } = typedData
+  const { action, owner } = expected
+  const isPart = action.kind === 'part_active'
+  const expectedType = { part_active: 'SetPartActive', track_active: 'SetTrackActive', track_rent: 'SetTrackRent' }[action.kind]
+  const isForThisApp = primaryType === expectedType && Number(domain.chainId) === expected.chainId && isSameAddress(domain.verifyingContract, isPart ? expected.partContract : expected.trackContract)
+  const isTheirItem = isSameAddress(String(isPart ? message.creator : message.holder), owner) && String(isPart ? message.typeId : message.trackId) === String(action.id)
+  const isTheirChoice = action.kind === 'track_rent' ? String(message.rent) === action.rent : message.active === action.active
+
+  if (!isForThisApp || !isTheirItem || !isTheirChoice) throw new Error(CHANGE_MISMATCH)
+}
+
+export function assertCircuit(typedData: SignedTypedData, expected: { owner: string; circuit: CircuitForm; trackContract: string; chainId: number }): void {
+  const { domain, message, primaryType } = typedData
+  const { circuit } = expected
+  const isForThisApp = primaryType === 'CreateTrack' && Number(domain.chainId) === expected.chainId && isSameAddress(domain.verifyingContract, expected.trackContract)
+  const isTheirCircuit = isSameAddress(String(message.creator), expected.owner) && message.nameHash === keccak256(stringToHex(circuit.name)) && message.segmentsHash === keccak256(circuit.segments)
+  const isTheirChoice = Number(message.laps) === circuit.laps && String(message.rent) === circuit.rent
+
+  if (!isForThisApp || !isTheirCircuit || !isTheirChoice) throw new Error(CHANGE_MISMATCH)
 }

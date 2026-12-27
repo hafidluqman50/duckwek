@@ -1,7 +1,7 @@
-import { decodeErrorResult, encodeFunctionData, keccak256, parseEventLogs, parseSignature, type Abi, type Address, type Hex } from 'viem'
+import { decodeErrorResult, encodeFunctionData, keccak256, parseEventLogs, parseSignature, stringToHex, type Abi, type Address, type Hex } from 'viem'
 import { env } from '@config/env'
 import { addresses, operator, publicClient, sendClient, txUrl } from './Contracts'
-import { raceAbi, vaultAbi } from './abis'
+import { partNftAbi, raceAbi, trackNftAbi, vaultAbi } from './abis'
 
 export interface TxResult {
   hash: Hex
@@ -41,6 +41,34 @@ export interface OrderArg {
   loadout: LoadoutArg
   amount: bigint
   salt: bigint
+}
+
+export interface CreatePartArg {
+  creator: Address
+  name: string
+  price: bigint
+  slot: number
+  color: number
+  stats: Record<string, number>
+  drawing: Hex
+}
+
+export interface CreateTrackArg {
+  creator: Address
+  name: string
+  segments: Hex
+  laps: number
+  rent: bigint
+  nonce: bigint
+  deadline: bigint
+}
+
+export interface SignedChange {
+  signer: Address
+  id: bigint
+  nonce: bigint
+  deadline: bigint
+  signature: Hex
 }
 
 export interface PermitArg {
@@ -119,21 +147,23 @@ class Relayer {
     this.nonce = null
   }
 
-  private async sendTx(to: Address, data: Hex, gas: bigint, onSigned?: OnSigned): Promise<{ succeeded: boolean; transaction: TxResult }> {
+  private async sendTx(to: Address, data: Hex, gas: bigint, onSigned?: OnSigned, sendsOnce = false): Promise<{ succeeded: boolean; transaction: TxResult }> {
     const nonce = await this.takeNonce()
+    let sentHash: Hex | null = null
 
     try {
       const raw = await operator.signTransaction({ type: 'eip1559', chainId: env.chainId, to, data, gas, nonce, value: 0n, ...FEES } as any)
 
       if (onSigned) await onSigned({ hash: keccak256(raw as Hex), nonce })
 
+      sentHash = keccak256(raw as Hex)
       const receipt = await this.sendAndConfirm(raw as Hex)
 
       return { succeeded: isSuccess(receipt), transaction: toTxResult(receipt) }
     } catch (error) {
       this.resync()
 
-      throw error
+      throw sendsOnce && sentHash ? new UnknownOutcomeError(sentHash) : error
     }
   }
 
@@ -175,14 +205,14 @@ class Relayer {
     return (await publicClient.getTransactionCount({ address: operator.address, blockTag: 'latest' })) > nonce
   }
 
-  async write(label: string, to: Address, abi: Abi, functionName: string, args: unknown[], options: { extraGas?: bigint; onSigned?: OnSigned } = {}): Promise<TxResult> {
+  async write(label: string, to: Address, abi: Abi, functionName: string, args: unknown[], options: { extraGas?: bigint; onSigned?: OnSigned; sendsOnce?: boolean } = {}): Promise<TxResult> {
     let lastError: unknown
 
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         await publicClient.simulateContract({ account: operator, address: to, abi, functionName, args, ...FEES } as any)
         const estimatedGas = await publicClient.estimateContractGas({ account: operator, address: to, abi, functionName, args, ...FEES } as any)
-        const { succeeded, transaction } = await this.sendTx(to, encodeFunctionData({ abi, functionName, args } as any), (estimatedGas * GAS_MARGIN) / 100n + (options.extraGas ?? 0n), options.onSigned)
+        const { succeeded, transaction } = await this.sendTx(to, encodeFunctionData({ abi, functionName, args } as any), (estimatedGas * GAS_MARGIN) / 100n + (options.extraGas ?? 0n), options.onSigned, options.sendsOnce)
 
         if (!succeeded) throw new Error(`reverted ${transaction.hash}`)
 
@@ -201,7 +231,7 @@ class Relayer {
         const message = (error as any)?.shortMessage || (error as Error)?.message
         console.warn(`[chain] ${label} attempt ${attempt} failed: ${message}`)
 
-        if (/revert|WrongStatus|BadKind|RoomKeyUsed|LengthMismatch|BatchTooLarge|DuplicatePodium|NotOperator|WrongAmount|NotEnoughGas|AlreadyJoined|RoomFull/i.test(message)) break
+        if (/revert|WrongStatus|BadKind|RoomKeyUsed|LengthMismatch|BatchTooLarge|DuplicatePodium|NotOperator|WrongAmount|NotEnoughGas|AlreadyJoined|RoomFull|BadSignature|NonceUsed|Expired|BadSegments|BadName|BadLaps|RentTooLow|Unchanged/i.test(message)) break
 
         await new Promise((resolve) => setTimeout(resolve, 400 * attempt))
       }
@@ -288,7 +318,7 @@ class Relayer {
   buyPart(order: OrderArg, permit: PermitArg, onSigned: OnSigned): Promise<TxResult> {
     const withPermit = permit.deadline !== 0n
 
-    return this.write('buyPart', addresses.vault, vaultAbi, withPermit ? 'permitAndSpend' : 'spend', withPermit ? [order, permit] : [order], { onSigned })
+    return this.write('buyPart', addresses.vault, vaultAbi, withPermit ? 'permitAndSpend' : 'spend', withPermit ? [order, permit] : [order], { onSigned, sendsOnce: true })
   }
 
   licenseTokenIdOf(transaction: TxResult): string {
@@ -305,6 +335,45 @@ class Relayer {
 
   withdraw(withdrawal: { owner: Address; to: Address; amount: bigint; nonce: bigint; deadline: bigint }, signature: Hex, onSigned: OnSigned): Promise<TxResult> {
     return this.write('withdraw', addresses.vault, vaultAbi, 'withdrawWithSig', [withdrawal, signature], { onSigned })
+  }
+
+  createCreatorPart(part: CreatePartArg, onSigned: OnSigned): Promise<TxResult> {
+    const keys = Object.keys(part.stats).map((key) => stringToHex(key, { size: 32 }))
+
+    return this.write('createCreatorPart', addresses.parts, partNftAbi, 'createCreatorPart', [part.creator, part.name, part.price, part.slot, part.color, keys, Object.values(part.stats), part.drawing], { onSigned, sendsOnce: true })
+  }
+
+  partCreatedBy(transaction: TxResult): { typeId: number; tokenId: string } {
+    const created = parseEventLogs({ abi: partNftAbi, logs: transaction.logs, eventName: 'PartTypeCreated' })[0]
+    const licensed = parseEventLogs({ abi: partNftAbi, logs: transaction.logs, eventName: 'PartLicensed' })[0]
+
+    if (!created || !licensed) throw new Error('PartTypeCreated or PartLicensed event not found in the receipt')
+
+    return { typeId: Number(created.args.typeId), tokenId: String(licensed.args.tokenId) }
+  }
+
+  createCreatorTrack(track: CreateTrackArg, signature: Hex, onSigned: OnSigned): Promise<TxResult> {
+    return this.write('createCreatorTrack', addresses.tracks, trackNftAbi, 'createCreatorTrack', [track.creator, track.name, track.segments, track.laps, track.rent, track.nonce, track.deadline, signature], { onSigned, sendsOnce: true })
+  }
+
+  trackIdOf(transaction: TxResult): number {
+    const event = parseEventLogs({ abi: trackNftAbi, logs: transaction.logs, eventName: 'TrackCreated' })[0]
+
+    if (!event) throw new Error('TrackCreated event not found in the receipt')
+
+    return Number(event.args.id)
+  }
+
+  setPartActive(change: SignedChange, active: boolean, onSigned: OnSigned): Promise<TxResult> {
+    return this.write('setPartActive', addresses.parts, partNftAbi, 'setActiveWithSig', [change.signer, change.id, active, change.nonce, change.deadline, change.signature], { onSigned, sendsOnce: true })
+  }
+
+  setTrackActive(change: SignedChange, active: boolean, onSigned: OnSigned): Promise<TxResult> {
+    return this.write('setTrackActive', addresses.tracks, trackNftAbi, 'setActiveWithSig', [change.signer, change.id, active, change.nonce, change.deadline, change.signature], { onSigned, sendsOnce: true })
+  }
+
+  setTrackRent(change: SignedChange, rent: bigint, onSigned: OnSigned): Promise<TxResult> {
+    return this.write('setTrackRent', addresses.tracks, trackNftAbi, 'setRentWithSig', [change.signer, change.id, rent, change.nonce, change.deadline, change.signature], { onSigned, sendsOnce: true })
   }
 
   async tick(chainRoomId: number): Promise<TickResult | null> {

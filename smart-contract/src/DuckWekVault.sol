@@ -6,9 +6,9 @@ import {IERC20Permit} from "@openzeppelin/contracts/token/ERC20/extensions/IERC2
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
-import {SignatureChecker} from "@openzeppelin/contracts/utils/cryptography/SignatureChecker.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {DuckWekRoles} from "./DuckWekRoles.sol";
+import {SignatureLib} from "./SignatureLib.sol";
 import {TrackNFT} from "./TrackNFT.sol";
 import {PartNFT} from "./PartNFT.sol";
 
@@ -65,6 +65,7 @@ contract DuckWekVault is DuckWekRoles, EIP712, ReentrancyGuard {
         uint32 layoutVersion;
     }
 
+    uint256 public constant PERMIT_GAS = 200_000;
     bytes32 public constant LOADOUT_TYPEHASH = keccak256("Loadout(uint8 template,uint16[3] partBySlot)");
     bytes32 public constant ORDER_TYPEHASH = keccak256(
         "Order(address payer,uint8 kind,uint256 ref,bytes32 roomKey,Loadout loadout,uint256 amount,uint256 salt)Loadout(uint8 template,uint16[3] partBySlot)"
@@ -227,7 +228,7 @@ contract DuckWekVault is DuckWekRoles, EIP712, ReentrancyGuard {
         nonReentrant
         returns (uint256)
     {
-        try IERC20Permit(address(usdc)).permit(
+        try IERC20Permit(address(usdc)).permit{gas: PERMIT_GAS}(
             order.payer, address(this), permit.value, permit.deadline, permit.v, permit.r, permit.s
         ) {
             sessionEnd[order.payer] = uint64(permit.deadline);
@@ -302,7 +303,7 @@ contract DuckWekVault is DuckWekRoles, EIP712, ReentrancyGuard {
                 )
             )
         );
-        if (!SignatureChecker.isValidSignatureNow(withdrawal.owner, digest, signature)) revert BadSignature();
+        if (!SignatureLib.isSignedBy(withdrawal.owner, digest, signature)) revert BadSignature();
 
         usedNonce[withdrawal.owner][withdrawal.nonce] = true;
         _withdraw(withdrawal.owner, withdrawal.to, withdrawal.amount);

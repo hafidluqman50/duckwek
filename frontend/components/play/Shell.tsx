@@ -233,8 +233,10 @@ export function WalletSheet({ open, onClose }: { open: boolean; onClose: () => v
   )
 }
 
-export function BottomNav({ current, navigate, side, locked }: { current: 'home' | 'myduck' | 'garage' | null; navigate: (target: 'home' | 'myduck' | 'garage') => void; side?: boolean; locked?: boolean }) {
-  const items: [string, string, 'home' | 'myduck' | 'garage'][] = [['Home', 'rooms', 'home'], ['My Duck', 'parts & look', 'myduck'], ['Garage', 'shop', 'garage']]
+export type NavTarget = 'home' | 'myduck' | 'market'
+
+export function BottomNav({ current, navigate, side, locked }: { current: NavTarget | null; navigate: (target: NavTarget) => void; side?: boolean; locked?: boolean }) {
+  const items: [string, string, NavTarget][] = [['Home', 'rooms', 'home'], ['My Duck', 'parts & look', 'myduck'], ['Market', 'parts & circuits', 'market']]
   return (
     <nav aria-label="Main" style={side ? { display: 'flex', flexDirection: 'column', gap: 10, padding: '20px 16px', background: '#1E1446', borderRight: '4px solid #000', boxSizing: 'border-box' } : { flex: 'none', display: 'flex', gap: 6, padding: '8px 12px 14px', background: '#1E1446', borderTop: '4px solid #000' }}>
       {items.map(([label, subtitle, screenId]) => {

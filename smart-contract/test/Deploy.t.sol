@@ -29,7 +29,12 @@ contract DeployTest is Test {
         vm.setEnv("EXPECTED_OWNER", vm.toString(finalOwner == address(0) ? deployer : finalOwner));
     }
 
-    function test_run_deployAndCheckScenarios() public {
+    function test_run_deployCheckAndOrderFlow() public {
+        _checkOrderFlow();
+        _checkScenarios();
+    }
+
+    function _checkScenarios() internal {
         DeployScript.Deployed memory deployed = _deploy(address(0));
         new CheckDeployScript().run();
 
@@ -55,7 +60,7 @@ contract DeployTest is Test {
         new CheckDeployScript().run();
     }
 
-    function test_run_freshDeployServesFullOrderFlow() public {
+    function _checkOrderFlow() internal {
         DeployScript.Deployed memory deployed = _deploy(address(0));
         uint256 playerKey = 0xBEEF;
         address player = vm.addr(playerKey);

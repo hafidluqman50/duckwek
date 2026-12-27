@@ -1,6 +1,7 @@
 import { CatalogRepository } from '@Repositories/Catalog/CatalogRepository'
 import { Track } from '@Models/Track'
 import { PartType } from '@Models/PartType'
+import { fitOf } from '@Engine/PartRules'
 
 export interface PublicTrack {
   id: number | null
@@ -30,18 +31,13 @@ export interface PublicPart {
   weight: number
   boost: number
   color: string
+  drawing: string
   stats: Record<string, number>
   price: string
   creator: string
   platform: boolean
   status: PartType['status']
   fit: Record<string, number>
-}
-
-export const fitFor = (part: { speed: number; weight: number; boost: number }, profile: Track['profile']): number => {
-  const score = part.speed * profile.speed + part.weight * profile.weight + part.boost * profile.boost
-
-  return score >= 1 ? 3 : score >= 0.4 ? 2 : 1
 }
 
 export class CatalogService {
@@ -85,12 +81,13 @@ export class CatalogService {
       weight: part.weight,
       boost: part.boost,
       color: '#' + part.color.toString(16).padStart(6, '0').toUpperCase(),
+      drawing: part.drawing,
       stats: part.stats,
       price: String(part.price),
       creator: part.creator,
       platform: part.platform,
       status: part.status,
-      fit: Object.fromEntries(active.map((track) => [track.slug, part.fit?.[track.slug] ?? fitFor(part, track.profile)])),
+      fit: Object.fromEntries(active.map((track) => [track.slug, fitOf(part, track)])),
     }))
   }
 }

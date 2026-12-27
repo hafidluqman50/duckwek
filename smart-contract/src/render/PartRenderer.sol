@@ -109,6 +109,8 @@ contract PartRenderer is IPartRenderer {
 
     function _art(IRender.PartView memory partView, bool animated) private pure returns (bytes memory) {
         string memory fill = SvgLib.color(partView.color);
+        if (partView.drawing.length != 0) return _drawn(partView, fill, animated);
+
         (string memory viewBox, string memory shape) = _geometry(partView.slot);
         bytes32 nameHash = keccak256(bytes(partView.name));
         string memory firstColor = _accent(uint8(nameHash[0]));
@@ -124,6 +126,62 @@ contract PartRenderer is IPartRenderer {
             _decoration(partView.slot, firstColor, secondColor),
             "</svg>"
         );
+        return _floating(part, animated);
+    }
+
+    function _drawn(IRender.PartView memory partView, string memory fill, bool animated)
+        private
+        pure
+        returns (bytes memory)
+    {
+        bytes memory drawing = partView.drawing;
+        uint256 shapeEnd = 4 + 2 * uint256(uint8(drawing[3]));
+        (string memory firstJoint, string memory lastJoint, string memory outline) = _joints(partView.slot);
+        uint24 detailColor =
+            (uint24(uint8(drawing[0])) << 16) | (uint24(uint8(drawing[1])) << 8) | uint24(uint8(drawing[2]));
+        bytes memory part = abi.encodePacked(
+            '<svg x="190" y="150" width="420" height="300" viewBox="0 0 255 182" overflow="visible"><g stroke="#000" stroke-linejoin="round" stroke-width="',
+            outline,
+            '"><polygon points="',
+            firstJoint,
+            _points(drawing, 4, shapeEnd),
+            lastJoint,
+            '" fill="',
+            fill,
+            '"/><polygon points="',
+            _points(drawing, shapeEnd, drawing.length),
+            '" fill="',
+            SvgLib.color(detailColor),
+            '" stroke-width="4"/></g></svg>'
+        );
+        return _floating(part, animated);
+    }
+
+    function _joints(uint8 slot)
+        private
+        pure
+        returns (string memory firstJoint, string memory lastJoint, string memory outline)
+    {
+        if (slot == 0) return ("54,124 ", "122,141", "6");
+
+        if (slot == 1) return ("156,78 ", "161,130", "8");
+
+        return ("87,66 ", "87,131", "11");
+    }
+
+    function _points(bytes memory drawing, uint256 from, uint256 to) private pure returns (bytes memory out) {
+        for (uint256 index = from; index < to; index += 2) {
+            out = abi.encodePacked(
+                out,
+                SvgLib.uintToString(uint8(drawing[index])),
+                ",",
+                SvgLib.uintToString(uint8(drawing[index + 1])),
+                " "
+            );
+        }
+    }
+
+    function _floating(bytes memory part, bool animated) private pure returns (bytes memory) {
         if (!animated) return part;
 
         return abi.encodePacked(

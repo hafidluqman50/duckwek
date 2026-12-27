@@ -59,6 +59,7 @@ export interface Part {
   weight: number
   boost: number
   color: string
+  drawing: string
   stats: Record<string, number>
   creator: string
   price: string

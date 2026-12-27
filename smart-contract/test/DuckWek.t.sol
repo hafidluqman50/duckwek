@@ -303,11 +303,15 @@ contract DuckWekTest is DuckWekBase {
     function test_transferFrom_toHolderOfSameTypeReverts() public {
         _payFirst(aliceKey, 3, 0, bytes32(0), ONE, 1);
         _payFirst(hostKey, 3, 0, bytes32(0), ONE, 1);
+        vm.prank(owner);
+        parts.setMarket(resale);
         vm.prank(alice);
+        parts.approve(resale, 1);
+        vm.prank(resale);
         vm.expectRevert(abi.encodeWithSelector(PartNFT.AlreadyLicensed.selector, host, uint256(0)));
         parts.transferFrom(alice, host, 1);
         address carol = address(0xCA);
-        vm.prank(alice);
+        vm.prank(resale);
         parts.transferFrom(alice, carol, 1);
         assertEq(parts.licenseOf(alice, 0), 0);
         assertEq(parts.licenseOf(carol, 0), 1);
@@ -351,7 +355,8 @@ contract DuckWekTest is DuckWekBase {
 
     function test_spend_creatorPartSplitsEightyFiveFifteenWithRoyalty() public {
         vm.prank(operator);
-        uint256 partTypeId = parts.createCreatorPart(creator, "Creator Fin", ONE, 1, 0x4ED1C5, _keys(), _vals(1, 1, 0));
+        uint256 partTypeId =
+            parts.createCreatorPart(creator, "Creator Fin", ONE, 1, 0x4ED1C5, _keys(), _vals(1, 1, -2), _drawing());
         _payFirst(aliceKey, 3, partTypeId, bytes32(0), ONE, 1);
         assertEq(vault.available(creator), (uint256(ONE) * 8_500) / 10_000);
         assertEq(vault.available(treasury), ONE - (uint256(ONE) * 8_500) / 10_000);
@@ -377,7 +382,8 @@ contract DuckWekTest is DuckWekBase {
 
     function test_setActive_permissions() public {
         vm.prank(operator);
-        uint256 partTypeId = parts.createCreatorPart(creator, "Creator Fin", ONE, 1, 0x4ED1C5, _keys(), _vals(1, 1, 0));
+        uint256 partTypeId =
+            parts.createCreatorPart(creator, "Creator Fin", ONE, 1, 0x4ED1C5, _keys(), _vals(1, 1, -2), _drawing());
         vm.prank(creator);
         parts.setActive(partTypeId, false);
         vm.prank(creator);
@@ -616,7 +622,8 @@ contract DuckWekTest is DuckWekBase {
 
     function test_withdraw_pullAndGasless() public {
         vm.prank(operator);
-        uint256 partTypeId = parts.createCreatorPart(creator, "Creator Fin", ONE, 1, 0x4ED1C5, _keys(), _vals(1, 1, 0));
+        uint256 partTypeId =
+            parts.createCreatorPart(creator, "Creator Fin", ONE, 1, 0x4ED1C5, _keys(), _vals(1, 1, -2), _drawing());
         _payFirst(aliceKey, 3, partTypeId, bytes32(0), ONE, 1);
         uint256 earned = vault.available(creator);
 
@@ -725,10 +732,14 @@ contract DuckWekTest is DuckWekBase {
 
     // ─── Fuzz ───
 
+    function _inRange(int8 value) internal pure returns (bool) {
+        return value >= -2 && value <= 2;
+    }
+
     function testFuzz_createPlatformPart_statBudget(int8 speed, int8 weight, int8 boost) public {
         int8[] memory values = _vals(speed, weight, boost);
-        bool withinBudget =
-            speed <= 2 && weight <= 2 && boost <= 2 && (int256(speed) + int256(weight) + int256(boost)) <= 2;
+        bool withinBudget = _inRange(speed) && _inRange(weight) && _inRange(boost)
+            && int256(speed) + int256(weight) + int256(boost) <= 0;
         vm.prank(owner);
         if (withinBudget) {
             parts.createPlatformPart(treasury, "Fuzz", ONE, 0, 0, _keys(), values);
@@ -740,10 +751,12 @@ contract DuckWekTest is DuckWekBase {
     }
 
     function test_addStat_registryIsAppendOnlyAndUnknownKeysRevert() public {
-        bytes32[] memory keys = new bytes32[](1);
+        bytes32[] memory keys = new bytes32[](2);
         keys[0] = "grip";
-        int8[] memory values = new int8[](1);
+        keys[1] = "speed";
+        int8[] memory values = new int8[](2);
         values[0] = 1;
+        values[1] = -1;
         vm.prank(owner);
         vm.expectRevert(abi.encodeWithSelector(PartNFT.UnknownStat.selector, bytes32("grip")));
         parts.createPlatformPart(treasury, "Grippy", ONE, 0, 0, keys, values);

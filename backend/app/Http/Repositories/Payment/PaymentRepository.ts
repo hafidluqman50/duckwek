@@ -1,7 +1,8 @@
-import { Op } from 'sequelize'
+import { col, fn, Op } from 'sequelize'
 import { Payment } from '@Models/Payment'
 
 const ORDER_KINDS: Payment['kind'][] = ['create_room', 'join_room', 'buy_part']
+const SHOP_KINDS: Payment['kind'][] = ['create_part', 'create_track', 'shop_update']
 
 export class PaymentRepository {
   public async create(attributes: Partial<Payment> & { kind: Payment['kind']; payer: string; amount: string; nonce: string; deadline: string }): Promise<Payment> {
@@ -43,11 +44,23 @@ export class PaymentRepository {
   }
 
   public async activity(payer: string): Promise<Payment[]> {
-    return Payment.findAll({ where: { payer }, order: [['id', 'DESC']], limit: 30 })
+    return Payment.findAll({ where: { payer, kind: { [Op.notIn]: SHOP_KINDS } }, order: [['id', 'DESC']], limit: 30 })
   }
 
   public async recentPrepared(payer: string, kind: Payment['kind'], windowMs: number): Promise<number> {
     return Payment.count({ where: { payer, kind, created_at: { [Op.gte]: new Date(Date.now() - windowMs) } } })
+  }
+
+  public async publishedSince(payer: string, kind: Payment['kind'], windowMs: number): Promise<number> {
+    return Payment.count({ where: { payer, kind, status: ['pending', 'confirmed'], created_at: { [Op.gte]: new Date(Date.now() - windowMs) } } })
+  }
+
+  public async openPublications(): Promise<Payment[]> {
+    return Payment.findAll({ where: { kind: ['create_part', 'create_track'], status: 'pending' } })
+  }
+
+  public async paidInRooms(roomCodes: string[]): Promise<{ room_code: string; total: string }[]> {
+    return Payment.findAll({ attributes: ['room_code', [fn('SUM', col('amount')), 'total']], where: { room_code: roomCodes, kind: ['create_room', 'join_room'], status: 'confirmed' }, group: ['room_code'], raw: true }) as unknown as Promise<{ room_code: string; total: string }[]>
   }
 
   public async confirmedFaucet(payer: string): Promise<Payment | null> {

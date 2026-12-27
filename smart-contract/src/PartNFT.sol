@@ -3,11 +3,13 @@ pragma solidity 0.8.26;
 
 import {ERC721} from "@openzeppelin/contracts/token/ERC721/ERC721.sol";
 import {ERC2981} from "@openzeppelin/contracts/token/common/ERC2981.sol";
+import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import {DuckWekRoles} from "./DuckWekRoles.sol";
+import {SignatureLib} from "./SignatureLib.sol";
 import {SvgLib} from "./render/SvgLib.sol";
 import {IPartRenderer, IRender} from "./render/IRender.sol";
 
-contract PartNFT is ERC721, ERC2981, DuckWekRoles {
+contract PartNFT is ERC721, ERC2981, EIP712, DuckWekRoles {
     struct PartType {
         string name;
         address creator;
@@ -20,9 +22,16 @@ contract PartNFT is ERC721, ERC2981, DuckWekRoles {
 
     uint96 public constant ROYALTY_BPS = 500;
     int8 public constant MAX_STAT = 2;
-    int8 public constant MAX_SUM = 2;
+    int8 public constant MAX_SUM = 0;
     uint8 public constant SLOTS = 3;
     uint256 public constant MAX_NAME = 32;
+    uint256 public constant MAX_DOTS = 12;
+    uint256 internal constant DRAWING_HEADER = 4;
+
+    bytes32 public constant ACTIVE_TYPEHASH =
+        keccak256("SetPartActive(address creator,uint256 typeId,bool active,uint256 nonce,uint256 deadline)");
+    bytes32 public constant APPROVE_TYPEHASH =
+        keccak256("ApproveMarket(address holder,uint256 tokenId,address market,uint256 nonce,uint256 deadline)");
 
     PartType[] internal _types;
     bytes32[] public statKeys;
@@ -31,10 +40,13 @@ contract PartNFT is ERC721, ERC2981, DuckWekRoles {
     mapping(uint256 tokenId => uint256 typeId) public typeOf;
     mapping(address holder => mapping(uint256 typeId => uint256 tokenId)) public licenseOf;
     mapping(uint256 typeId => bool) public blocked;
+    mapping(uint256 typeId => bytes) public drawingOf;
+    mapping(address creator => mapping(uint256 nonce => bool)) public usedNonce;
     uint256 public nextId = 1;
     uint96 public minPartPrice = 1_000_000;
     uint96 public maxPartPrice = 100_000_000;
     address public minter;
+    address public market;
     IPartRenderer public renderer;
     bool public rendererLocked;
 
@@ -44,6 +56,7 @@ contract PartNFT is ERC721, ERC2981, DuckWekRoles {
     event PartPriceRangeSet(uint96 min, uint96 max);
     event StatAdded(bytes32 indexed key);
     event MinterSet(address minter);
+    event MarketSet(address market);
     event RendererSet(address renderer);
     event RendererLockedSet();
 
@@ -53,6 +66,7 @@ contract PartNFT is ERC721, ERC2981, DuckWekRoles {
     error BadSlot();
     error BadName();
     error BadStats();
+    error BadDrawing();
     error UnknownStat(bytes32 key);
     error AlreadyLicensed(address holder, uint256 typeId);
     error NotAllowed();
@@ -62,8 +76,17 @@ contract PartNFT is ERC721, ERC2981, DuckWekRoles {
     error PriceOutOfRange(uint96 price);
     error InvalidPriceRange();
     error ZeroAddress();
+    error Expired();
+    error NonceUsed();
+    error BadSignature();
+    error MarketOnly();
+    error Unchanged();
 
-    constructor(address owner_) ERC721("DuckWek Part License", "WEKPART") DuckWekRoles(owner_) {
+    constructor(address owner_)
+        ERC721("DuckWek Part License", "WEKPART")
+        EIP712("DuckWekPart", "1")
+        DuckWekRoles(owner_)
+    {
         _addStat("speed");
         _addStat("weight");
         _addStat("boost");
@@ -78,6 +101,11 @@ contract PartNFT is ERC721, ERC2981, DuckWekRoles {
 
         minter = minter_;
         emit MinterSet(minter_);
+    }
+
+    function setMarket(address market_) external onlyOwner {
+        market = market_;
+        emit MarketSet(market_);
     }
 
     function addStat(bytes32 key) external onlyOwner {
@@ -152,9 +180,23 @@ contract PartNFT is ERC721, ERC2981, DuckWekRoles {
         uint8 slot,
         uint24 color,
         bytes32[] calldata keys,
-        int8[] calldata values
-    ) external onlyOperator whenNotPaused returns (uint256) {
-        return _createType(creator, name, price, slot, color, keys, values, false);
+        int8[] calldata values,
+        bytes calldata drawing
+    ) external onlyOperator whenNotPaused returns (uint256 typeId) {
+        _checkDrawing(drawing);
+        typeId = _createType(creator, name, price, slot, color, keys, values, false);
+        drawingOf[typeId] = drawing;
+        _license(creator, typeId);
+    }
+
+    function _checkDrawing(bytes calldata drawing) internal pure {
+        if (drawing.length < DRAWING_HEADER || drawing.length % 2 != 0) revert BadDrawing();
+
+        uint256 dotCount = (drawing.length - DRAWING_HEADER) / 2;
+        uint256 shapeCount = uint8(drawing[3]);
+        if (shapeCount == 0 || shapeCount > MAX_DOTS || shapeCount > dotCount) revert BadDrawing();
+
+        if (dotCount - shapeCount > MAX_DOTS) revert BadDrawing();
     }
 
     function _createType(
@@ -171,7 +213,7 @@ contract PartNFT is ERC721, ERC2981, DuckWekRoles {
 
         if (bytes(name).length == 0 || bytes(name).length > MAX_NAME) revert BadName();
 
-        if (!SvgLib.isPrintable(name)) revert BadName();
+        if (!SvgLib.isName(name)) revert BadName();
 
         if (price < minPartPrice || price > maxPartPrice) revert PriceOutOfRange(price);
 
@@ -186,7 +228,7 @@ contract PartNFT is ERC721, ERC2981, DuckWekRoles {
                 if (keys[earlierKeyIndex] == keys[keyIndex]) revert BadStats();
             }
 
-            if (values[keyIndex] > MAX_STAT) revert BadStats();
+            if (values[keyIndex] > MAX_STAT || values[keyIndex] < -MAX_STAT) revert BadStats();
 
             sum += values[keyIndex];
             _stat[typeId][keys[keyIndex]] = values[keyIndex];
@@ -199,13 +241,57 @@ contract PartNFT is ERC721, ERC2981, DuckWekRoles {
     }
 
     function setActive(uint256 typeId, bool active) external {
+        _setActive(typeId, active, msg.sender);
+    }
+
+    function setActiveWithSig(
+        address creator,
+        uint256 typeId,
+        bool active,
+        uint256 nonce,
+        uint256 deadline,
+        bytes calldata signature
+    ) external onlyOperator {
+        _useSignature(
+            creator,
+            nonce,
+            deadline,
+            keccak256(abi.encode(ACTIVE_TYPEHASH, creator, typeId, active, nonce, deadline)),
+            signature
+        );
+        if (typeId >= _types.length) revert UnknownPart();
+
+        if (_types[typeId].active == active) revert Unchanged();
+
+        _setActive(typeId, active, creator);
+    }
+
+    // slither-disable-start timestamp
+    function _useSignature(
+        address signer,
+        uint256 nonce,
+        uint256 deadline,
+        bytes32 structHash,
+        bytes calldata signature
+    ) internal {
+        if (block.timestamp > deadline) revert Expired();
+
+        if (usedNonce[signer][nonce]) revert NonceUsed();
+
+        if (!SignatureLib.isSignedBy(signer, _hashTypedDataV4(structHash), signature)) revert BadSignature();
+
+        usedNonce[signer][nonce] = true;
+    }
+    // slither-disable-end timestamp
+
+    function _setActive(uint256 typeId, bool active, address actor) internal {
         if (typeId >= _types.length) revert UnknownPart();
 
         PartType storage part = _types[typeId];
-        bool allowed = msg.sender == owner() || (!part.platform && msg.sender == part.creator);
+        bool allowed = actor == owner() || (!part.platform && actor == part.creator);
         if (!allowed) revert NotAllowed();
 
-        if (msg.sender == owner()) blocked[typeId] = !active;
+        if (actor == owner()) blocked[typeId] = !active;
         else if (active && blocked[typeId]) revert Blocked(typeId);
 
         part.active = active;
@@ -219,6 +305,29 @@ contract PartNFT is ERC721, ERC2981, DuckWekRoles {
 
         if (typeId >= _types.length || !_types[typeId].active) revert UnknownPart();
 
+        tokenId = _license(to, typeId);
+    }
+
+    function approveMarketWithSig(
+        address holder,
+        uint256 tokenId,
+        uint256 nonce,
+        uint256 deadline,
+        bytes calldata signature
+    ) external onlyOperator {
+        if (market == address(0)) revert MarketOnly();
+
+        _useSignature(
+            holder,
+            nonce,
+            deadline,
+            keccak256(abi.encode(APPROVE_TYPEHASH, holder, tokenId, market, nonce, deadline)),
+            signature
+        );
+        _approve(market, tokenId, holder);
+    }
+
+    function _license(address to, uint256 typeId) internal returns (uint256 tokenId) {
         tokenId = nextId++;
         typeOf[tokenId] = typeId;
         _mint(to, tokenId);
@@ -227,6 +336,8 @@ contract PartNFT is ERC721, ERC2981, DuckWekRoles {
     }
 
     function _update(address to, uint256 tokenId, address auth) internal override returns (address from) {
+        if (_ownerOf(tokenId) != address(0) && msg.sender != market) revert MarketOnly();
+
         uint256 typeId = typeOf[tokenId];
         if (to != address(0)) {
             if (licenseOf[to][typeId] != 0) revert AlreadyLicensed(to, typeId);
@@ -252,7 +363,9 @@ contract PartNFT is ERC721, ERC2981, DuckWekRoles {
             values[keyIndex] = _stat[typeId][statKeys[keyIndex]];
         }
 
-        return renderer.partURI(tokenId, IRender.PartView(part.name, part.slot, part.color, statKeys, values));
+        return renderer.partURI(
+            tokenId, IRender.PartView(part.name, part.slot, part.color, statKeys, values, drawingOf[typeId])
+        );
     }
 
     function supportsInterface(bytes4 interfaceId) public view override(ERC721, ERC2981) returns (bool) {

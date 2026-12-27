@@ -38,6 +38,7 @@ abstract contract DuckWekBase is Test {
     address owner = address(0xA0);
     address operator = address(0x0E);
     address treasury = address(0x7E);
+    address resale = address(0x5E11);
 
     uint256 hostKey = 0xB0B;
     uint256 aliceKey = 0xA11CE;
@@ -75,9 +76,9 @@ abstract contract DuckWekBase is Test {
         badge.setRenderer(address(badgeArt));
         tracks.createPlatformTrack(treasury, "Kali Code Sprint", KALI, 1);
         tracks.createPlatformTrack(treasury, "Merapi Ring", MERAPI, 2);
-        parts.createPlatformPart(treasury, "Layangan Wings", ONE, 0, 0xFFFFFF, _keys(), _vals(2, 0, -1));
-        parts.createPlatformPart(treasury, "Turbo Tail", ONE, 1, 0xFF9F1C, _keys(), _vals(1, 1, 0));
-        parts.createPlatformPart(treasury, "Iron Bill", ONE, 2, 0x9AA3B8, _keys(), _vals(-1, 1, 2));
+        parts.createPlatformPart(treasury, "Layangan Wings", ONE, 0, 0xFFFFFF, _keys(), _vals(2, -2, 0));
+        parts.createPlatformPart(treasury, "Turbo Tail", ONE, 1, 0xFF9F1C, _keys(), _vals(-1, -1, 2));
+        parts.createPlatformPart(treasury, "Iron Bill", ONE, 2, 0x9AA3B8, _keys(), _vals(-2, 1, 1));
         usdc.mint(host, 100 * 1e6);
         usdc.mint(alice, 100 * 1e6);
         vm.stopPrank();
@@ -97,6 +98,10 @@ abstract contract DuckWekBase is Test {
         values[0] = speed;
         values[1] = weight;
         values[2] = boost;
+    }
+
+    function _drawing() internal pure returns (bytes memory) {
+        return hex"ffc93c0878246d44341f49531a684e7844a772878d58535e8d78";
     }
 
     function _empty() internal pure returns (DuckWekVault.Loadout memory loadout) {
@@ -134,6 +139,15 @@ abstract contract DuckWekBase is Test {
         bytes32 digest = keccak256(abi.encodePacked("\x19\x01", usdc.DOMAIN_SEPARATOR(), structHash));
         (uint8 recoveryId, bytes32 signatureR, bytes32 signatureS) = vm.sign(key, digest);
         permit = DuckWekVault.Permit(value, deadline, recoveryId, signatureR, signatureS);
+    }
+
+    function _moveLicence(address from, address to, uint256 tokenId) internal {
+        vm.prank(owner);
+        parts.setMarket(resale);
+        vm.prank(from);
+        parts.approve(resale, tokenId);
+        vm.prank(resale);
+        parts.transferFrom(from, to, tokenId);
     }
 
     function _noPermit() internal pure returns (DuckWekVault.Permit memory permit) {

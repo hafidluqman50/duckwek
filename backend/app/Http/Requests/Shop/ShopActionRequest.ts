@@ -1,0 +1,33 @@
+import Joi from 'joi'
+import { BadRequestException } from '@Exceptions/BadRequestException'
+import { ShopActionDTO } from '@DTOs/ShopDTO'
+import { IShopAction } from '@Interfaces/IShop'
+
+export class ShopActionRequest {
+  protected request: IShopAction
+
+  constructor(request: IShopAction) {
+    this.request = request
+  }
+
+  public validator(): void {
+    const validationScheme = Joi.object({
+      owner: Joi.string().pattern(/^0x[0-9a-fA-F]{40}$/).required(),
+      kind: Joi.string().valid('part_active', 'track_active', 'track_rent').required(),
+      id: Joi.number().integer().min(0).required(),
+      active: Joi.boolean().when('kind', { is: 'track_rent', then: Joi.forbidden(), otherwise: Joi.required() }),
+      rent: Joi.string().pattern(/^[0-9]{1,12}$/).when('kind', { is: 'track_rent', then: Joi.required(), otherwise: Joi.forbidden() }),
+    })
+    const { error } = validationScheme.validate(this.request, { abortEarly: false, convert: false })
+
+    if (error) {
+      throw new BadRequestException('Error Validation', { validations: error.details.map((detail) => detail.message) })
+    }
+  }
+
+  public toDTO(): ShopActionDTO {
+    this.validator()
+
+    return new ShopActionDTO(this.request)
+  }
+}

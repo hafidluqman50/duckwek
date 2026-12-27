@@ -175,6 +175,19 @@
   },
   {
     "type": "function",
+    "name": "PERMIT_GAS",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "TRACK_CREATOR_BPS",
     "inputs": [],
     "outputs": [

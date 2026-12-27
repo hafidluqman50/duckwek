@@ -20,8 +20,8 @@ const FIELD_SIZE = 20
 const TOP_RATED = 5
 const RACES = Number(process.env.RACES || 300)
 const TEMPLATES: Template[] = ['balanced', 'sprint', 'tank']
-// A duck carries at most one part. Wings, Tail, Bill from Garage.tsx; null is no part.
-const PARTS = [null, { speed: 2, weight: 0, boost: -1 }, { speed: 1, weight: 1, boost: 0 }, { speed: -1, weight: 1, boost: 2 }]
+// A duck carries at most one part. Wings, Tail, Bill as published by Deploy.s.sol; null is no part.
+const PARTS = [null, { speed: 2, weight: -2, boost: 0 }, { speed: -1, weight: -1, boost: 2 }, { speed: -2, weight: 1, boost: 1 }]
 
 const mulberry32 = (seed: number) => () => {
   seed |= 0

@@ -9,6 +9,8 @@ deployment and spend test funds.
 - `npx ts-node -T -r tsconfig-paths/register test/engine/fairness.test.ts` — identical stats, one winner.
 - `npx ts-node -T -r tsconfig-paths/register test/engine/balance.test.ts` — stats matter, no build is best on both
   platform tracks, cheer is a push. Env: `RACES` (default 300 per track).
+- `npx ts-node -T -r tsconfig-paths/register test/engine/rules.test.ts` — part, circuit and name rules, and the power of
+  the platform parts.
 
 ## Session limit and duration (offline)
 
@@ -25,7 +27,7 @@ Each test needs its own fresh chain: `anvil --port 8545`, then `Deploy.s.sol` wi
 key 1, `WELCOME_ENABLED=false`), its output saved as a file.
 
 - `ANVIL_PORT=8545 DEPLOY_LOG=<file> npx ts-node -T -r tsconfig-paths/register test/audit/signIn.test.ts`
-  (also `payment.test.ts`, `race.test.ts`, `limits.test.ts`)
+  (also `payment.test.ts`, `race.test.ts`, `limits.test.ts`, `market.test.ts`)
 - `DOTENV_CONFIG_PATH=.env.staging npx ts-node -T -r dotenv/config -r tsconfig-paths/register test/audit/testnet.e2e.ts`: one
   race on Monad testnet with the staging relayer. It spends test MON and writes to no database.
 

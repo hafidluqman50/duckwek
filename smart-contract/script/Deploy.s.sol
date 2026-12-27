@@ -106,10 +106,12 @@ contract DeployScript is Script {
         statKeys[1] = "weight";
         statKeys[2] = "boost";
         deployed.parts.createPlatformPart(
-            treasury, "Layangan Wings", ONE_USDC, 0, 0xFFFFFF, statKeys, _statValues(2, 0, -1)
+            treasury, "Layangan Wings", ONE_USDC, 0, 0xFFFFFF, statKeys, _statValues(2, -2, 0)
         );
-        deployed.parts.createPlatformPart(treasury, "Turbo Tail", ONE_USDC, 1, 0xFF9F1C, statKeys, _statValues(1, 1, 0));
-        deployed.parts.createPlatformPart(treasury, "Iron Bill", ONE_USDC, 2, 0x9AA3B8, statKeys, _statValues(-1, 1, 2));
+        deployed.parts.createPlatformPart(
+            treasury, "Turbo Tail", ONE_USDC, 1, 0xFF9F1C, statKeys, _statValues(-1, -1, 2)
+        );
+        deployed.parts.createPlatformPart(treasury, "Iron Bill", ONE_USDC, 2, 0x9AA3B8, statKeys, _statValues(-2, 1, 1));
     }
 
     function _statValues(int8 speed, int8 weight, int8 boost) private pure returns (int8[] memory values) {

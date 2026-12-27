@@ -12,11 +12,13 @@ import { fetchMe, prepareWithdraw, submitWithdraw } from '@/http/profile/profile
 import { fetchParts, fetchTracks } from '@/http/catalog/catalogApi'
 import { createOrder, type OrderBody, type OrderResult } from '@/http/orders/ordersApi'
 import { authSocket } from '@/http/realtime/socket'
-import { assertSessionPermit, assertWithdrawal } from '@/lib/sessionCheck'
+import { prepareShopAction, submitShopAction, type PreparedSignature, type ShopAction } from '@/http/shop/shopApi'
+import { prepareCircuit, submitCircuit, type CircuitForm } from '@/http/circuits/circuitsApi'
+import { assertCircuit, assertSessionPermit, assertShopAction, assertWithdrawal, type SignedTypedData } from '@/lib/sessionCheck'
 import { openPasskeyWallet, deviceWallet } from '@/lib/passkey'
 import { appChain } from '@/lib/wagmi'
 import { sound } from '@/lib/sound'
-import { CHAIN_ID, USDC_ADDRESS, VAULT_ADDRESS, formatUsdc, formatDuration, IS_MAINNET, DEFAULT_SESSION_TERMS, type SessionTerms } from '@/lib/config'
+import { CHAIN_ID, PART_ADDRESS, TRACK_ADDRESS, USDC_ADDRESS, VAULT_ADDRESS, formatUsdc, formatDuration, IS_MAINNET, DEFAULT_SESSION_TERMS, type SessionTerms } from '@/lib/config'
 import type { Me, Part, Track } from '@/lib/types'
 
 type SignerKind = 'wallet' | 'passkey' | 'device'
@@ -35,6 +37,13 @@ export interface Sheet {
   doneLabel: string
   tx?: string | null
   walletLabel: string
+}
+
+interface SignedRequest {
+  sheet: Pick<Sheet, 'title' | 'rows' | 'doneLabel'>
+  prepare: () => Promise<PreparedSignature>
+  verify: (typedData: SignedTypedData, owner: string) => void
+  submit: (prepared: PreparedSignature, signature: Hex) => Promise<{ tx: string }>
 }
 
 type WalletState = 'none' | 'checking' | 'reconnect' | 'needsSignIn' | 'signedIn'
@@ -63,6 +72,9 @@ interface SessionState {
   connectPasskey: () => Promise<boolean>
   pay: (body: OrderBody) => Promise<OrderResult | { alreadyIn: true; roomCode: string | null } | null>
   withdraw: () => Promise<void>
+  refreshCatalog: () => Promise<void>
+  changeShop: (action: ShopAction, itemName: string) => Promise<boolean>
+  publishCircuit: (circuit: CircuitForm) => Promise<boolean>
   confirmSheet: () => void
   cancelSheet: () => void
   signOut: () => void
@@ -78,7 +90,7 @@ export const useSession = () => {
   return session
 }
 
-const BIG_NUMBER_KEYS = ['value', 'nonce', 'deadline', 'amount', 'ref']
+const BIG_NUMBER_KEYS = ['value', 'nonce', 'deadline', 'amount', 'ref', 'typeId', 'trackId', 'rent']
 const reviveBigNumbers = (typedData: any) => JSON.parse(JSON.stringify(typedData), (key, value) => (BIG_NUMBER_KEYS.includes(key) && typeof value === 'string' && /^\d+$/.test(value) ? BigInt(value) : value))
 const SIGNER_KEY = 'duckwek.signer'
 const PASSKEY_SESSION_KEY = 'duckwek.pk'
@@ -370,6 +382,71 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     }
   }, [signer, askSheet, refresh, say])
 
+  const refreshCatalog = useCallback(async () => {
+    try {
+      const [nextTracks, nextParts] = await Promise.all([fetchTracks(), fetchParts()])
+      setTracks(nextTracks)
+      setParts(nextParts)
+    } catch (error) {
+      console.warn('[market] refresh', (error as Error).message)
+    }
+  }, [])
+
+  const signRequest = useCallback(async (request: SignedRequest): Promise<boolean> => {
+    if (!signer) {
+      say('Connect first')
+
+      return false
+    }
+
+    try {
+      const prepared = await request.prepare()
+
+      request.verify(prepared.typedData, signer.address)
+      await askSheet({ ...request.sheet, rows: [...request.sheet.rows, { label: 'Network fee', value: '0 · sponsored' }], pendingLabel: 'Relayer submitting…', walletLabel: signer.label })
+      sheetStatus({ status: 'pending' })
+
+      const signature = await signer.signTypedData(prepared.typedData)
+      const { tx } = await request.submit(prepared, signature)
+
+      sound.play('sign')
+      sheetStatus({ status: 'done', tx })
+      await Promise.all([refreshCatalog(), new Promise((resolve) => setTimeout(resolve, 900))])
+      setSheet(null)
+
+      return true
+    } catch (error) {
+      setSheet(null)
+
+      if ((error as Error).message !== 'cancelled') {
+        sound.play('error')
+        say((error as Error).message.includes('rejected') ? 'Signature cancelled' : (error as Error).message, 3000)
+      }
+
+      return false
+    } finally {
+      sheetDecision.current = null
+    }
+  }, [signer, askSheet, refreshCatalog, say])
+
+  const changeShop = useCallback((action: ShopAction, itemName: string) => {
+    const change = action.kind === 'track_rent' ? { title: 'Change the rent', doneLabel: 'Rent changed', row: { label: 'New rent', value: `${formatUsdc(action.rent)} USDC` } } : { title: action.active ? 'Back in the Market' : 'Take it off the Market', doneLabel: action.active ? 'It is in the Market' : 'It is off the Market', row: { label: 'Market', value: action.active ? 'On' : 'Off' } }
+
+    return signRequest({
+      sheet: { title: change.title, doneLabel: change.doneLabel, rows: [{ label: 'Name', value: itemName }, change.row] },
+      prepare: () => prepareShopAction(action),
+      verify: (typedData, owner) => assertShopAction(typedData, { owner, action, partContract: PART_ADDRESS, trackContract: TRACK_ADDRESS, chainId: CHAIN_ID }),
+      submit: (prepared, signature) => submitShopAction(action, prepared, signature),
+    })
+  }, [signRequest])
+
+  const publishCircuit = useCallback((circuit: CircuitForm) => signRequest({
+    sheet: { title: 'Publish your circuit', doneLabel: 'Your circuit is live', rows: [{ label: 'Name', value: circuit.name }, { label: 'Rent', value: `${formatUsdc(circuit.rent)} USDC` }] },
+    prepare: () => prepareCircuit(circuit),
+    verify: (typedData, owner) => assertCircuit(typedData, { owner, circuit, trackContract: TRACK_ADDRESS, chainId: CHAIN_ID }),
+    submit: (prepared, signature) => submitCircuit(circuit, prepared, signature),
+  }), [signRequest])
+
   const disconnectWallet = useCallback(async () => {
     const stalled = new Promise<void>((resolve) => setTimeout(resolve, WALLET_DISCONNECT_TIMEOUT_MILLISECONDS))
 
@@ -430,8 +507,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     signerLabel: signer?.label || '',
     me: visibleMe, tracks, parts, sheet, toast, connecting,
     limitSheetOpen, openLimitSheet, closeLimitSheet,
-    say, refresh, openWalletModal, signInWithWallet, changeLimit, connectPasskey, pay, withdraw, confirmSheet, cancelSheet, signOut,
-  }), [ready, walletState, account.status, account.address, signer, visibleMe, tracks, parts, sheet, toast, connecting, limitSheetOpen, openLimitSheet, closeLimitSheet, say, refresh, openWalletModal, signInWithWallet, changeLimit, connectPasskey, pay, withdraw, confirmSheet, cancelSheet, signOut])
+    say, refresh, openWalletModal, signInWithWallet, changeLimit, connectPasskey, pay, withdraw, refreshCatalog, changeShop, publishCircuit, confirmSheet, cancelSheet, signOut,
+  }), [ready, walletState, account.status, account.address, signer, visibleMe, tracks, parts, sheet, toast, connecting, limitSheetOpen, openLimitSheet, closeLimitSheet, say, refresh, openWalletModal, signInWithWallet, changeLimit, connectPasskey, pay, withdraw, refreshCatalog, changeShop, publishCircuit, confirmSheet, cancelSheet, signOut])
 
   return <SessionStateContext.Provider value={value}>{children}</SessionStateContext.Provider>
 }

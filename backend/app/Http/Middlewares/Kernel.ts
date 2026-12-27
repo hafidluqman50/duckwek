@@ -9,5 +9,7 @@ const nonceLimit = new RateLimitMiddleware(10, MINUTE_MS, (request) => `${ipOf(r
 const verifyLimit = new RateLimitMiddleware(10, MINUTE_MS, (request) => `${ipOf(request)}:${String(request.body?.address || '').toLowerCase()}`)
 const orderLimit = new RateLimitMiddleware(20, MINUTE_MS, (request) => request.address!)
 const withdrawLimit = new RateLimitMiddleware(5, MINUTE_MS, (request) => `${request.path}:${request.address!}`)
+const shopCheckLimit = new RateLimitMiddleware(60, MINUTE_MS, (request) => `${request.path}:${request.address!}`)
+const publishLimit = new RateLimitMiddleware(10, MINUTE_MS, (request) => `${request.path}:${request.address!}`)
 
-export { authCheck, authIpLimit, nonceLimit, verifyLimit, orderLimit, withdrawLimit }
+export { authCheck, authIpLimit, nonceLimit, verifyLimit, orderLimit, withdrawLimit, shopCheckLimit, publishLimit }

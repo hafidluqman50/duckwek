@@ -12,6 +12,7 @@ class PartType extends Model<InferAttributes<PartType>, InferCreationAttributes<
   declare weight: number
   declare boost: number
   declare color: number
+  declare drawing: string
   declare stats: Record<string, number>
   declare fit: Record<string, number>
   declare price: string
@@ -32,6 +33,7 @@ PartType.init(
     weight: { type: DataTypes.INTEGER, allowNull: false },
     boost: { type: DataTypes.INTEGER, allowNull: false },
     color: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0xffffff },
+    drawing: { type: DataTypes.TEXT, allowNull: false, defaultValue: '' },
     stats: { type: DataTypes.JSONB, allowNull: false, defaultValue: {} },
     fit: { type: DataTypes.JSONB, allowNull: false, defaultValue: {} },
     price: { type: DataTypes.BIGINT, allowNull: false },

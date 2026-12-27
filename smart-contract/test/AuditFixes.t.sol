@@ -55,7 +55,7 @@ contract AuditFixesTest is DuckWekBase {
 
     function _creatorPart(uint96 price) internal returns (uint256) {
         vm.prank(operator);
-        return parts.createCreatorPart(creator, "Creator Wings", price, 0, 0, _keys(), _vals(1, 0, 0));
+        return parts.createCreatorPart(creator, "Creator Wings", price, 0, 0, _keys(), _vals(1, 0, -1), _drawing());
     }
 
     // ─── Race ───
@@ -151,8 +151,7 @@ contract AuditFixesTest is DuckWekBase {
         hostOrder.loadout = _equip(0, 0);
         _spend(hostOrder);
         uint256 licenseId = parts.licenseOf(host, 0);
-        vm.prank(host);
-        parts.transferFrom(host, alice, licenseId);
+        _moveLicence(host, alice, licenseId);
 
         DuckWekVault.Order memory aliceOrder = _order(alice, 2, 0, ROOM, TICKET, 3);
         aliceOrder.loadout = _equip(0, 0);
@@ -292,7 +291,7 @@ contract AuditFixesTest is DuckWekBase {
         vm.expectRevert(TrackNFT.BadName.selector);
         tracks.createPlatformTrack(owner, string(hex"f09fa686"), KALI, 1);
         vm.expectRevert(PartNFT.BadName.selector);
-        parts.createPlatformPart(owner, string(abi.encodePacked(hex"41ff")), ONE, 0, 0, _keys(), _vals(1, 0, 0));
+        parts.createPlatformPart(owner, string(abi.encodePacked(hex"41ff")), ONE, 0, 0, _keys(), _vals(1, 0, -1));
         vm.stopPrank();
     }
 }

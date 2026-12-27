@@ -110,3 +110,19 @@ paths:
     post: { tags: [Withdraw], security: [{ bearer: [] }], summary: Typed data to withdraw vault earnings (minimum 0.01 USDC), responses: { '200': { description: OK } } }
   /api/withdraw/submit:
     post: { tags: [Withdraw], security: [{ bearer: [] }], summary: Relayer submits the signed withdrawal, responses: { '200': { description: OK } } }
+  /api/shop/mine:
+    get: { tags: [Shop], security: [{ bearer: [] }], summary: 'Parts and circuits of the player, with sales and income', responses: { '200': { description: OK } } }
+  /api/shop/check:
+    post: { tags: [Shop], security: [{ bearer: [] }], summary: 'Problem with the name (reserved, taken or null), and how it does on each circuit (1 weak, 2 good, 3 strong)', responses: { '200': { description: OK } } }
+  /api/shop/parts:
+    post: { tags: [Shop], security: [{ bearer: [] }], summary: 'Put a drawn part on sale, relayer pays; at most 3 per wallet in 24 hours', responses: { '200': { description: 'tx hash and type id' }, '400': { description: A rule is broken }, '409': { description: Already publishing } } }
+  /api/shop/actions/prepare:
+    post: { tags: [Shop], security: [{ bearer: [] }], summary: 'Typed data to stop or restart a part or circuit, or to change a rent', responses: { '200': { description: OK }, '403': { description: Not yours } } }
+  /api/shop/actions/submit:
+    post: { tags: [Shop], security: [{ bearer: [] }], summary: 'Relayer sends the signed change; at most 20 per wallet in 24 hours', responses: { '200': { description: OK }, '400': { description: 'Nothing to change, or a rule is broken' }, '403': { description: Not yours }, '409': { description: Last change is being saved } } }
+  /api/circuits/check:
+    post: { tags: [Circuits], security: [{ bearer: [] }], summary: 'First broken rule of a circuit layout, or null', responses: { '200': { description: OK } } }
+  /api/circuits/prepare:
+    post: { tags: [Circuits], security: [{ bearer: [] }], summary: Typed data to publish a circuit, responses: { '200': { description: OK }, '400': { description: A rule is broken } } }
+  /api/circuits/submit:
+    post: { tags: [Circuits], security: [{ bearer: [] }], summary: 'Relayer publishes the signed circuit; at most 3 per wallet in 24 hours', responses: { '200': { description: 'tx hash and track id' } } }

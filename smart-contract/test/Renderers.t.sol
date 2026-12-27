@@ -119,10 +119,10 @@ contract RenderersTest is DuckWekBase {
         assertTrue(_has(firstSvg, "WINGS"));
         assertTrue(_has(firstSvg, "SPEED BUILD"));
         assertTrue(_has(secondSvg, "TAIL"));
-        assertTrue(_has(secondSvg, "ALL-ROUND"));
+        assertTrue(_has(secondSvg, "BOOST BUILD"));
         assertTrue(_has(thirdSvg, "BILL"));
-        assertTrue(_has(thirdSvg, "BOOST BUILD"));
-        assertTrue(_has(firstSvg, unicode"−1"));
+        assertTrue(_has(thirdSvg, "ALL-ROUND"));
+        assertTrue(_has(firstSvg, unicode"−2"));
         assertTrue(_has(firstSvg, "#FFFFFF"));
         assertTrue(_has(secondSvg, "#FF9F1C"));
         assertTrue(_has(thirdSvg, "#9AA3B8"));
@@ -135,10 +135,22 @@ contract RenderersTest is DuckWekBase {
         _write("part-iron-bill", thirdSvg);
     }
 
+    function test_tokenURI_drawsStoredDotsForEverySlot() public {
+        string[3] memory shapes = ["54,124 120,36 ", "156,78 120,36 ", "87,66 120,36 "];
+        for (uint8 slot; slot < 3; ++slot) {
+            vm.prank(operator);
+            parts.createCreatorPart(creator, "Sambal Tail", ONE, slot, 0xF25F5C, _keys(), _vals(2, -1, -1), _drawing());
+            string memory svg = _svgOf(_json(parts.tokenURI(slot + 1)), "image");
+            assertTrue(_has(svg, shapes[slot]), "the shape must start at the body and use the stored dots");
+            assertTrue(_has(svg, "#FFC93C"), "the detail colour must be drawn");
+            _write(string.concat("part-drawn-", vm.toString(slot)), svg);
+        }
+    }
+
     function test_tokenURI_twoPartsWithSameSlotStillDiffer() public {
         vm.startPrank(owner);
-        parts.createPlatformPart(treasury, "Kite Wings", ONE, 0, 0xFF7AB6, _keys(), _vals(1, 1, 0));
-        parts.createPlatformPart(treasury, "Heavy Wings", ONE, 0, 0x836EF9, _keys(), _vals(0, 2, 0));
+        parts.createPlatformPart(treasury, "Kite Wings", ONE, 0, 0xFF7AB6, _keys(), _vals(1, 1, -2));
+        parts.createPlatformPart(treasury, "Heavy Wings", ONE, 0, 0x836EF9, _keys(), _vals(-1, 2, -1));
         vm.stopPrank();
         uint256 firstTokenId = _buy(alice, aliceKey, 3, 1);
         _buy(alice, aliceKey, 4, 2);
@@ -168,14 +180,8 @@ contract RenderersTest is DuckWekBase {
     }
 
     function test_tokenURI_hostileNamesAreStripped() public {
-        bytes32[] memory keys = new bytes32[](1);
-        keys[0] = "speed";
-        int8[] memory values = new int8[](1);
-        values[0] = 1;
-        vm.prank(owner);
-        uint256 partTypeId = parts.createPlatformPart(treasury, 'A"<script>&\'x\\', ONE, 0, 0, keys, values);
-        uint256 tokenId = _buy(alice, aliceKey, partTypeId, 1);
-        string memory json = _json(parts.tokenURI(tokenId));
+        IRender.PartView memory hostile = IRender.PartView('A"<script>&\'x\\', 0, 0, _keys(), _vals(0, 0, 0), bytes(""));
+        string memory json = _json(partArt.partURI(1, hostile));
         string memory svg = _svgOf(json, "image");
         assertEq(_field(json, "name"), "Ascriptx #1");
         assertFalse(_has(svg, "<script"));
@@ -319,14 +325,14 @@ contract RenderersTest is DuckWekBase {
         keys[1] = "weight";
         keys[2] = "boost";
         int8[] memory values = new int8[](3);
-        values[0] = -100;
+        values[0] = -2;
         values[1] = 2;
-        values[2] = -100;
+        values[2] = -2;
         vm.prank(owner);
         uint256 partTypeId = parts.createPlatformPart(treasury, "Extreme", ONE, 2, 0x123456, keys, values);
         uint256 tokenId = _buy(alice, aliceKey, partTypeId, 1);
         string memory svg = _svgOf(_json(parts.tokenURI(tokenId)), "image");
-        assertTrue(_has(svg, unicode"−100"));
+        assertTrue(_has(svg, unicode"−2"));
         assertFalse(_has(svg, 'width="-'));
     }
 

@@ -58,6 +58,18 @@ export const Pill = ({ children, bg = '#1E1446', fg = '#fff', style }: { childre
   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: 999, background: bg, color: fg, border: '3px solid #000', fontSize: 12, fontWeight: 900, ...style }}>{children}</span>
 )
 
+export function Checkbox({ checked, onChange, children }: { checked: boolean; onChange: (checked: boolean) => void; children: ReactNode }) {
+  return (
+    <label style={{ boxSizing: 'border-box', position: 'relative', flex: 'none', display: 'flex', gap: 12, alignItems: 'flex-start', padding: 12, background: '#fff', color: '#1E1446', border: '4px solid #000', borderRadius: 20, boxShadow: '0 5px 0 #000', fontWeight: 700, fontSize: 15, lineHeight: 1.35, cursor: 'pointer' }}>
+      <input type="checkbox" className="dw-check" checked={checked} onChange={(event) => onChange(event.target.checked)} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', margin: 0, opacity: 0, cursor: 'pointer' }} />
+      <span aria-hidden className="dw-check-box" style={{ flex: 'none', width: 36, height: 36, boxSizing: 'border-box', border: '4px solid #000', borderRadius: 12, background: checked ? '#FFC93C' : '#fff', boxShadow: '0 3px 0 #000', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        {checked && <svg viewBox="0 0 24 24" width="24" height="24"><path d="M4 13L10 19L20 6" fill="none" stroke="#1E1446" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+      </span>
+      <span>{children}</span>
+    </label>
+  )
+}
+
 export const Dots = () => (
   <div style={{ display: 'flex', gap: 8 }} aria-hidden>
     {['#FFC93C', '#836EF9', '#ffffff'].map((color, index) => (

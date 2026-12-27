@@ -88,9 +88,9 @@ contract CheckDeployScript is Script {
     function _parts(PartNFT parts, address treasury) internal view {
         require(parts.typeCount() == 3, "part count");
         require(parts.statCount() == 3, "stat count");
-        _part(parts, 0, "Layangan Wings", 0, 0xFFFFFF, 2, 0, -1, treasury);
-        _part(parts, 1, "Turbo Tail", 1, 0xFF9F1C, 1, 1, 0, treasury);
-        _part(parts, 2, "Iron Bill", 2, 0x9AA3B8, -1, 1, 2, treasury);
+        _part(parts, 0, "Layangan Wings", 0, 0xFFFFFF, 2, -2, 0, treasury);
+        _part(parts, 1, "Turbo Tail", 1, 0xFF9F1C, -1, -1, 2, treasury);
+        _part(parts, 2, "Iron Bill", 2, 0x9AA3B8, -2, 1, 1, treasury);
     }
 
     function _part(

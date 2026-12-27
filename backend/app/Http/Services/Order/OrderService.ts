@@ -17,6 +17,8 @@ import { BadRequestException } from '@Exceptions/BadRequestException'
 import { NotFoundException } from '@Exceptions/NotFoundException'
 import { ConflictException } from '@Exceptions/ConflictException'
 import { UnauthorizedException } from '@Exceptions/UnauthorizedException'
+import { ShopService } from '@Services/Shop/ShopService'
+import { CircuitService } from '@Services/Circuit/CircuitService'
 import { roomEvents } from '@Services/Room/RoomEvents'
 import { AuthNonce } from '@Models/AuthNonce'
 import { Payment } from '@Models/Payment'
@@ -56,6 +58,8 @@ export class OrderService {
     public duckRepository: DuckRepository,
     public authNonceRepository: AuthNonceRepository,
     public playerRepository: PlayerRepository,
+    public shopService: ShopService,
+    public circuitService: CircuitService,
   ) {}
 
   private async newCode(): Promise<string> {
@@ -363,6 +367,12 @@ export class OrderService {
     if (payment.kind === 'create_room') return void (await this.completeRoom(payment, transaction))
 
     if (payment.kind === 'buy_part') return void (await this.completePart(payment, transaction))
+
+    if (payment.kind === 'create_part') return void (await this.shopService.completePublish(payment, transaction))
+
+    if (payment.kind === 'create_track') return void (await this.circuitService.completePublish(payment, transaction))
+
+    if (payment.kind === 'shop_update') return void (await this.shopService.completeAction(payment, transaction))
 
     if (payment.kind !== 'join_room') return void (await this.paymentRepository.confirm(payment, transaction.hash))
 

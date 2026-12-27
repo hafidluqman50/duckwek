@@ -10,6 +10,14 @@ export class CatalogRepository {
     return Track.findOne({ where: { token_id: tokenId } })
   }
 
+  public async tracksHeldBy(holder: string): Promise<Track[]> {
+    return Track.findAll({ where: { holder, platform: false }, order: [['id', 'DESC']] })
+  }
+
+  public async partsMadeBy(creator: string): Promise<PartType[]> {
+    return PartType.findAll({ where: { creator, platform: false }, order: [['type_id', 'DESC']] })
+  }
+
   public async trackById(id: number): Promise<Track | null> {
     return Track.findByPk(id)
   }

@@ -79,6 +79,11 @@ export const partNftAbi = parseAbi([
   'function statKeys(uint256) view returns (bytes32)',
   'function partType(uint256 typeId) view returns (PartType)',
   'function statOf(uint256 typeId, bytes32 key) view returns (int8)',
+  'function drawingOf(uint256 typeId) view returns (bytes)',
+  'function createCreatorPart(address creator, string name, uint96 price, uint8 slot, uint24 color, bytes32[] keys, int8[] values, bytes drawing) returns (uint256 typeId)',
+  'function setActiveWithSig(address creator, uint256 typeId, bool active, uint256 nonce, uint256 deadline, bytes signature)',
+  'event PartTypeCreated(uint256 indexed typeId, address indexed creator, bool platform, uint96 price, uint8 slot)',
+  'event PartLicensed(address indexed to, uint256 indexed tokenId, uint256 indexed typeId)',
 ])
 
 export const trackNftAbi = parseAbi([
@@ -88,4 +93,8 @@ export const trackNftAbi = parseAbi([
   'function rentOf(uint256 id) view returns (uint96)',
   'function ownerOf(uint256 id) view returns (address)',
   'function layoutOf(uint256 id, uint32 v) view returns (bytes segments, uint16 laps)',
+  'function createCreatorTrack(address creator, string name, bytes segments, uint16 laps, uint96 rent, uint256 nonce, uint256 deadline, bytes creatorSignature) returns (uint256 trackId)',
+  'function setActiveWithSig(address holder, uint256 trackId, bool active, uint256 nonce, uint256 deadline, bytes signature)',
+  'function setRentWithSig(address holder, uint256 trackId, uint96 rent, uint256 nonce, uint256 deadline, bytes signature)',
+  'event TrackCreated(uint256 indexed id, address indexed creator, bool platform, uint96 rent, uint16 laps)',
 ])

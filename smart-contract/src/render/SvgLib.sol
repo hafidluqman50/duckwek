@@ -8,13 +8,22 @@ library SvgLib {
     bytes16 private constant HEX = "0123456789abcdef";
     bytes16 private constant HEX_UPPER = "0123456789ABCDEF";
 
-    function isPrintable(string memory text) internal pure returns (bool) {
+    function isName(string memory text) internal pure returns (bool hasLetterOrDigit) {
         bytes memory raw = bytes(text);
         for (uint256 index; index < raw.length; ++index) {
-            if (uint8(raw[index]) < 0x20 || uint8(raw[index]) > 0x7e) return false;
-        }
+            bytes1 character = raw[index];
+            if (uint8(character) > 0x7e || isRemoved(character)) return false;
 
-        return true;
+            if (
+                (character >= "a" && character <= "z") || (character >= "A" && character <= "Z")
+                    || (character >= "0" && character <= "9")
+            ) hasLetterOrDigit = true;
+        }
+    }
+
+    function isRemoved(bytes1 character) internal pure returns (bool) {
+        return uint8(character) < 0x20 || character == '"' || character == "\\" || character == "<" || character == ">"
+            || character == "&" || character == "'";
     }
 
     // slither-disable-start assembly
@@ -24,10 +33,7 @@ library SvgLib {
         uint256 cleanedLength;
         for (uint256 index; index < source.length; ++index) {
             bytes1 character = source[index];
-            if (
-                uint8(character) < 0x20 || character == '"' || character == "\\" || character == "<" || character == ">"
-                    || character == "&" || character == "'"
-            ) continue;
+            if (isRemoved(character)) continue;
 
             cleaned[cleanedLength++] = character;
         }

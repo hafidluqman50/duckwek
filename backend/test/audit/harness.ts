@@ -16,7 +16,7 @@ export const RENT = '1000000'
 const SYNC_TIMEOUT = { code: 4, message: 'The transaction was added to the mempool but was not processed in time' }
 const usdcAbi = parseAbi(['function mint(address,uint256)', 'function balanceOf(address) view returns (uint256)', 'function approve(address,uint256)'])
 
-export const network = { isRateLimited: false, lostSyncReplies: 0, badGateways: 0, hiddenReceipts: false }
+export const network = { isRateLimited: false, lostSyncReplies: 0, brokenReplies: 0, badGateways: 0, hiddenReceipts: false }
 
 export const sleep = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds))
 
@@ -61,6 +61,12 @@ const answer = async (call: any): Promise<{ status: number; body: any }> => {
     network.lostSyncReplies--
 
     return { status: 200, body: { error: SYNC_TIMEOUT } }
+  }
+
+  if (network.brokenReplies > 0) {
+    network.brokenReplies--
+
+    return { status: 200, body: { error: { code: -32603, message: 'internal error' } } }
   }
 
   return { status: 200, body: receipt }
@@ -112,6 +118,9 @@ export async function setup(chain: 'local' | 'configured' = 'local') {
 
   const { AuthService } = await import('@Services/Auth/AuthService')
   const { OrderService } = await import('@Services/Order/OrderService')
+  const { ShopService } = await import('@Services/Shop/ShopService')
+  const { MarketNames } = await import('@Services/Shop/MarketNames')
+  const { CircuitService } = await import('@Services/Circuit/CircuitService')
   const { RaceService } = await import('@Services/Race/RaceService')
   const { RoomService } = await import('@Services/Room/RoomService')
   const { AuthNonceDTO } = await import('@DTOs/AuthNonceDTO')
@@ -121,7 +130,10 @@ export async function setup(chain: 'local' | 'configured' = 'local') {
   const { tables, ...fakes } = createRepositories()
   const repositories = fakes as any
   const authService = new AuthService(repositories.playerRepository, repositories.authNonceRepository)
-  const orderService = new OrderService(repositories.paymentRepository, repositories.roomRepository, repositories.catalogRepository, repositories.duckRepository, repositories.authNonceRepository, repositories.playerRepository)
+  const marketNames = new MarketNames(repositories.paymentRepository, repositories.catalogRepository)
+  const shopService = new ShopService(repositories.paymentRepository, repositories.catalogRepository, repositories.duckRepository, repositories.roomRepository, repositories.catalogSync, marketNames)
+  const circuitService = new CircuitService(repositories.paymentRepository, repositories.catalogSync, marketNames)
+  const orderService = new OrderService(repositories.paymentRepository, repositories.roomRepository, repositories.catalogRepository, repositories.duckRepository, repositories.authNonceRepository, repositories.playerRepository, shopService, circuitService)
   const roomService = new RoomService(repositories.roomRepository, repositories.duckRepository, {} as any)
   const createRaceService = () => new RaceService(repositories.roomRepository, repositories.raceRepository, repositories.duckRepository, repositories.catalogRepository, roomService, repositories.paymentRepository)
   const client = createPublicClient({ transport: httpTransport(chain === 'local' ? ANVIL_URL : process.env.RPC_URL) })
@@ -141,6 +153,8 @@ export async function setup(chain: 'local' | 'configured' = 'local') {
   const mint = (to: Address, amount: bigint) => (ownerLock = ownerLock.then(() => sendAs(OWNER, encodeFunctionData({ abi: usdcAbi, functionName: 'mint', args: [to, amount] }))))
   const revokeAllowance = (from: Address) => sendAs(from, encodeFunctionData({ abi: usdcAbi, functionName: 'approve', args: [process.env.VAULT as Address, 0n] }))
   const balanceOf = (address: Address) => client.readContract({ address: usdc, abi: usdcAbi, functionName: 'balanceOf', args: [address] })
+
+  const typeCount = () => client.readContract({ address: process.env.PART_NFT as Address, abi: parseAbi(['function typeCount() view returns (uint256)']), functionName: 'typeCount' })
 
   const requestSession = (address: Address, limit = 5n * USDC, duration = 86_400): Promise<{ session: any; requestId: string }> =>
     authService.nonce(new AuthNonceDTO({ address, limit: String(limit), duration } as any)) as any
@@ -173,7 +187,7 @@ export async function setup(chain: 'local' | 'configured' = 'local') {
   const pay = (payer: Address, body: Record<string, unknown>): Promise<any> => orderService.create(new OrderCreateDTO({ payer, ...body } as any))
   const openRoom = (payer: Address, shownPrice = RENT) => pay(payer, { kind: 'create_room', trackId: 1, roomName: 'Room', maxDucks: 20, fillBots: true, shownPrice })
   const join = (payer: Address, roomCode: string) => pay(payer, { kind: 'join_room', roomCode, shownPrice: TICKET })
-  const buyPart = (payer: Address) => pay(payer, { kind: 'buy_part', partTypeId: 1 })
+  const buyPart = (payer: Address, partTypeId = 1) => pay(payer, { kind: 'buy_part', partTypeId })
 
   const newRoom = async () => {
     const host = await newPlayer(5n * USDC)
@@ -184,7 +198,7 @@ export async function setup(chain: 'local' | 'configured' = 'local') {
 
   const roomRow = (code: string) => tables.rooms.find((room) => room.code === code)!
 
-  return { tables, repositories, client, authService, orderService, raceService: createRaceService(), createRaceService, mint, revokeAllowance, balanceOf, requestSession, signSession, verifySession, signIn, newPlayer, openRoom, join, buyPart, newRoom, roomRow }
+  return { tables, repositories, client, authService, orderService, shopService, circuitService, raceService: createRaceService(), createRaceService, mint, revokeAllowance, balanceOf, typeCount, requestSession, signSession, verifySession, signIn, newPlayer, openRoom, join, buyPart, newRoom, roomRow }
 }
 
 export const failureOf = (attempt: Promise<unknown>): Promise<string> => attempt.then(() => 'accepted', (error: Error) => error.message)

@@ -3,8 +3,8 @@ pragma solidity 0.8.26;
 
 import {ERC721} from "@openzeppelin/contracts/token/ERC721/ERC721.sol";
 import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
-import {SignatureChecker} from "@openzeppelin/contracts/utils/cryptography/SignatureChecker.sol";
 import {DuckWekRoles} from "./DuckWekRoles.sol";
+import {SignatureLib} from "./SignatureLib.sol";
 import {SegmentLib} from "./render/SegmentLib.sol";
 import {SvgLib} from "./render/SvgLib.sol";
 import {ITrackRenderer, IRender, ITrackNames} from "./render/IRender.sol";
@@ -35,6 +35,10 @@ contract TrackNFT is ERC721, EIP712, DuckWekRoles, ITrackNames {
     bytes32 public constant CREATE_TYPEHASH = keccak256(
         "CreateTrack(address creator,bytes32 nameHash,bytes32 segmentsHash,uint16 laps,uint96 rent,uint256 nonce,uint256 deadline)"
     );
+    bytes32 public constant ACTIVE_TYPEHASH =
+        keccak256("SetTrackActive(address holder,uint256 trackId,bool active,uint256 nonce,uint256 deadline)");
+    bytes32 public constant RENT_TYPEHASH =
+        keccak256("SetTrackRent(address holder,uint256 trackId,uint96 rent,uint256 nonce,uint256 deadline)");
 
     mapping(uint256 => Track) internal _tracks;
     mapping(uint256 => mapping(uint32 => Layout)) internal _layouts;
@@ -58,6 +62,7 @@ contract TrackNFT is ERC721, EIP712, DuckWekRoles, ITrackNames {
     error BadName();
     error BadLaps();
     error BadSignature();
+    error Unchanged();
     error Expired();
     error NonceUsed();
     error NoMoreEdits();
@@ -133,7 +138,7 @@ contract TrackNFT is ERC721, EIP712, DuckWekRoles, ITrackNames {
                 )
             )
         );
-        if (!SignatureChecker.isValidSignatureNow(creator, digest, creatorSignature)) revert BadSignature();
+        if (!SignatureLib.isSignedBy(creator, digest, creatorSignature)) revert BadSignature();
 
         usedNonce[creator][nonce] = true;
         trackId = _create(creator, name, segments, laps, rent, false);
@@ -150,7 +155,7 @@ contract TrackNFT is ERC721, EIP712, DuckWekRoles, ITrackNames {
     ) internal returns (uint256 trackId) {
         if (bytes(name).length == 0 || bytes(name).length > MAX_NAME) revert BadName();
 
-        if (!SvgLib.isPrintable(name)) revert BadName();
+        if (!SvgLib.isName(name)) revert BadName();
 
         if (!platform && rent < minRent) revert RentTooLow(minRent);
 
@@ -183,7 +188,7 @@ contract TrackNFT is ERC721, EIP712, DuckWekRoles, ITrackNames {
         bytes32 digest = _hashTypedDataV4(
             keccak256(abi.encode(LAYOUT_TYPEHASH, trackId, keccak256(segments), laps, newVersion, deadline))
         );
-        if (!SignatureChecker.isValidSignatureNow(holder, digest, holderSignature)) revert BadSignature();
+        if (!SignatureLib.isSignedBy(holder, digest, holderSignature)) revert BadSignature();
 
         _publish(trackId, currentTrack, segments, laps);
     }
@@ -212,7 +217,31 @@ contract TrackNFT is ERC721, EIP712, DuckWekRoles, ITrackNames {
     // ─── Holder controls ───
 
     function setRent(uint256 trackId, uint96 rent) external {
-        if (msg.sender != ownerOf(trackId)) revert NotHolder();
+        _setRent(trackId, rent, msg.sender);
+    }
+
+    function setRentWithSig(
+        address holder,
+        uint256 trackId,
+        uint96 rent,
+        uint256 nonce,
+        uint256 deadline,
+        bytes calldata signature
+    ) external onlyOperator {
+        _useSignature(
+            holder,
+            nonce,
+            deadline,
+            keccak256(abi.encode(RENT_TYPEHASH, holder, trackId, rent, nonce, deadline)),
+            signature
+        );
+        if (_tracks[trackId].rent == rent) revert Unchanged();
+
+        _setRent(trackId, rent, holder);
+    }
+
+    function _setRent(uint256 trackId, uint96 rent, address actor) internal {
+        if (actor != ownerOf(trackId)) revert NotHolder();
 
         Track storage currentTrack = _tracks[trackId];
         if (currentTrack.platform) revert PlatformRentFixed();
@@ -224,10 +253,54 @@ contract TrackNFT is ERC721, EIP712, DuckWekRoles, ITrackNames {
     }
 
     function setActive(uint256 trackId, bool active) external {
-        address holder = ownerOf(trackId);
-        if (msg.sender != holder && msg.sender != owner()) revert NotAllowed();
+        _setActive(trackId, active, msg.sender);
+    }
 
-        if (msg.sender == owner()) blocked[trackId] = !active;
+    function setActiveWithSig(
+        address holder,
+        uint256 trackId,
+        bool active,
+        uint256 nonce,
+        uint256 deadline,
+        bytes calldata signature
+    ) external onlyOperator {
+        _useSignature(
+            holder,
+            nonce,
+            deadline,
+            keccak256(abi.encode(ACTIVE_TYPEHASH, holder, trackId, active, nonce, deadline)),
+            signature
+        );
+        if (_tracks[trackId].active == active) revert Unchanged();
+
+        _setActive(trackId, active, holder);
+    }
+
+    // slither-disable-start timestamp
+    function _useSignature(
+        address signer,
+        uint256 nonce,
+        uint256 deadline,
+        bytes32 structHash,
+        bytes calldata signature
+    ) internal {
+        if (block.timestamp > deadline) revert Expired();
+
+        if (usedNonce[signer][nonce]) revert NonceUsed();
+
+        if (!SignatureLib.isSignedBy(signer, _hashTypedDataV4(structHash), signature)) {
+            revert BadSignature();
+        }
+
+        usedNonce[signer][nonce] = true;
+    }
+    // slither-disable-end timestamp
+
+    function _setActive(uint256 trackId, bool active, address actor) internal {
+        address holder = ownerOf(trackId);
+        if (actor != holder && actor != owner()) revert NotAllowed();
+
+        if (actor == owner()) blocked[trackId] = !active;
         else if (active && blocked[trackId]) revert Blocked(trackId);
 
         _tracks[trackId].active = active;

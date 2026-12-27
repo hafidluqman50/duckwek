@@ -1,7 +1,7 @@
 import { DataTypes, Model, InferAttributes, InferCreationAttributes, CreationOptional } from 'sequelize'
 import { sequelize } from '@config/database'
 
-export type PaymentKind = 'create_room' | 'join_room' | 'buy_part' | 'withdraw' | 'faucet'
+export type PaymentKind = 'create_room' | 'join_room' | 'buy_part' | 'withdraw' | 'faucet' | 'create_part' | 'create_track' | 'shop_update'
 export type PaymentStatus = 'prepared' | 'pending' | 'confirmed' | 'failed'
 
 class Payment extends Model<InferAttributes<Payment>, InferCreationAttributes<Payment>> {

@@ -11,6 +11,10 @@ export class RoomRepository {
     return Room.findByPk(id)
   }
 
+  public async codesOnTracks(trackIds: number[]): Promise<{ track_id: number; code: string }[]> {
+    return Room.findAll({ attributes: ['track_id', 'code'], where: { track_id: trackIds }, raw: true })
+  }
+
   public async interrupted(): Promise<Room[]> {
     return Room.findAll({ where: { status: ['grid', 'race'] } })
   }

@@ -8,16 +8,20 @@ import { saveDuck } from '@/http/profile/profileApi'
 import { startRace } from '@/http/rooms/roomsApi'
 import { sound } from '@/lib/sound'
 import { randomDuck, type Duck } from '@/lib/types'
-import { Header, Toast, SignSheet, LimitSheet, WalletSheet, BottomNav } from '@/components/play/Shell'
+import { Header, Toast, SignSheet, LimitSheet, WalletSheet, BottomNav, type NavTarget } from '@/components/play/Shell'
 import { Splash, Connect, Reconnect, SignInPrompt, JoinTicket, Hatch } from '@/components/play/Onboarding'
-import { Home, MyDuck, Garage, CreateRoom, Hosted } from '@/components/play/Profile'
+import { Home, MyDuck, CreateRoom, Hosted } from '@/components/play/Profile'
+import { isMarketScreen, MarketScreens, type MarketScreen } from '@/components/market/MarketScreens'
 import { Lobby, Countdown, RaceView, RacePanel, PhotoFinish, Result } from '@/components/play/RaceScreens'
 import { GridSlot } from '@/components/play/GridSlot'
 import { Dots } from '@/components/ui/kit'
 import { useWide } from '@/lib/useWide'
 
-type Screen = 'splash' | 'connect' | 'join' | 'hatch' | 'home' | 'myduck' | 'garage' | 'create' | 'hosted' | 'lobby'
+type Screen = 'splash' | 'connect' | 'join' | 'hatch' | 'home' | 'myduck' | MarketScreen | 'create' | 'hosted' | 'lobby'
 type Draft = Pick<Duck, 'name' | 'template' | 'bodyColor' | 'billColor' | 'cosmetics' | 'equippedPartTypeId'>
+
+const BROWSING: Screen[] = ['home', 'myduck', 'market', 'part', 'circuitPage', 'shop']
+const PREVIOUS: Partial<Record<Screen, Screen>> = { connect: 'splash', myduck: 'home', create: 'home', part: 'market', circuitPage: 'market', shop: 'market', setPower: 'drawPart', namePrice: 'setPower', nameCircuit: 'build' }
 
 const draftOf = (duck: Duck | null | undefined): Draft => (duck ? { name: duck.name, template: duck.template, bodyColor: duck.bodyColor, billColor: duck.billColor, cosmetics: duck.cosmetics, equippedPartTypeId: duck.equippedPartTypeId } : randomDuck())
 
@@ -33,6 +37,8 @@ export function PlayPage({ entry }: { entry?: 'create' } = {}) {
   const [busy, setBusy] = useState(false)
   const [walletOpen, setWalletOpen] = useState(false)
   const [starting, setStarting] = useState(false)
+  const [rentedTrackId, setRentedTrackId] = useState<number | undefined>()
+  const [openedFrom, setOpenedFrom] = useState<Screen>('market')
   const live = useRoomLive(code, { onAborted: () => say('The race could not start. Try again.', 3000) })
   const room = live.room
   const routed = useRef(false)
@@ -205,7 +211,7 @@ export function PlayPage({ entry }: { entry?: 'create' } = {}) {
     }
   }
 
-  const racing = inRoom && phase !== 'idle' && (screen === 'lobby' || screen === 'garage' || screen === 'myduck' || screen === 'home')
+  const racing = inRoom && phase !== 'idle' && (screen === 'lobby' || BROWSING.includes(screen))
   const dark = racing && (phase === 'countdown' || phase === 'race' || phase === 'photo')
   const leaveRoom = (target: Screen) => {
     setCode(null)
@@ -215,13 +221,19 @@ export function PlayPage({ entry }: { entry?: 'create' } = {}) {
   let onBack: (() => void) | undefined
 
   if (ready && !racing) {
-    if (screen === 'connect') onBack = () => setScreen('splash')
-    else if (screen === 'join' || screen === 'hatch' || screen === 'hosted' || screen === 'lobby') onBack = () => leaveRoom(homeOrSplash)
-    else if (screen === 'myduck' || screen === 'create') onBack = () => setScreen('home')
-    else if (screen === 'garage') onBack = () => setScreen('myduck')
+    const previous = screen === 'drawPart' || screen === 'build' ? openedFrom : PREVIOUS[screen]
+
+    if (screen === 'join' || screen === 'hatch' || screen === 'hosted' || screen === 'lobby') onBack = () => leaveRoom(homeOrSplash)
+    else if (previous) onBack = () => setScreen(previous)
   }
 
-  const navScreen = !racing && me?.duck && (screen === 'home' || screen === 'myduck' || screen === 'garage') ? (screen as 'home' | 'myduck' | 'garage') : null
+  const openMarket = (target: MarketScreen) => {
+    if (target === 'drawPart' || target === 'build') setOpenedFrom(screen)
+
+    setScreen(target)
+  }
+  const navScreen: NavTarget | null = racing || !me?.duck ? null : screen === 'home' || screen === 'myduck' ? screen : isMarketScreen(screen) ? 'market' : null
+  const hasBottomNav = screen === 'home' || screen === 'myduck' || screen === 'market' || screen === 'shop'
 
   let body: React.ReactNode = null
 
@@ -241,10 +253,10 @@ export function PlayPage({ entry }: { entry?: 'create' } = {}) {
   else if (screen === 'join' && room) body = <JoinTicket room={room} hasDuck={!!me?.duck} duckName={me?.duck?.name || ''} busy={busy} onPay={() => payJoin(room.code, room.ticketPrice)} />
   else if (screen === 'join' && live.error) body = <Missing text={live.error} onBack={() => { setCode(null); setScreen(me?.duck ? 'home' : 'hatch') }} />
   else if (screen === 'hatch') body = <Hatch draft={draft} setDraft={setDraft} onShuffle={() => { setDraft(randomDuck()); sound.play('shuffle') }} onKeep={keepDuck} inRoom={!!(code && inRoom)} roomCode={code} busy={busy} />
-  else if (screen === 'home' && me?.duck) body = <Home duck={me.duck} onOpenDuck={() => setScreen('myduck')} onJoinCode={openCode} onHost={() => setScreen('create')} />
-  else if (screen === 'myduck') body = <MyDuck draft={draft} onChange={updateDraft} onGarage={() => setScreen('garage')} />
-  else if (screen === 'garage') body = <Garage draft={draft} busy={busy} onBuy={(part) => buyPart(part.typeId)} onEquip={(partTypeId) => { updateDraft({ ...draft, equippedPartTypeId: partTypeId }); say('Equipped for your next room') }} />
-  else if (screen === 'create') body = tracks.length ? <CreateRoom busy={busy} onCreate={createRoom} /> : <Dots />
+  else if (screen === 'home' && me?.duck) body = <Home duck={me.duck} onOpenDuck={() => setScreen('myduck')} onJoinCode={openCode} onHost={() => { setRentedTrackId(undefined); setScreen('create') }} />
+  else if (screen === 'myduck') body = <MyDuck draft={draft} onChange={updateDraft} onMarket={() => setScreen('market')} />
+  else if (isMarketScreen(screen) && me?.duck) body = <MarketScreens screen={screen} duck={draft} busy={busy} wide={wide} onOpen={openMarket} onBuy={buyPart} onEquip={(partTypeId) => { updateDraft({ ...draft, equippedPartTypeId: partTypeId }); say(partTypeId === null ? 'Taken off your duck' : 'On your duck for the next room') }} onRent={(trackId) => { setRentedTrackId(trackId); setScreen('create') }} />
+  else if (screen === 'create') body = tracks.length ? <CreateRoom busy={busy} onCreate={createRoom} initialTrackId={rentedTrackId} onBuildCircuit={() => openMarket('build')} /> : <Dots />
   else if (screen === 'hosted' && room) body = <Hosted code={room.code} name={room.name} summary={`${room.track.name} · ${room.maxDucks} ducks · bots ${room.fillBots ? 'on' : 'off'}`} onLobby={() => setScreen('lobby')} />
   else if (screen === 'lobby' && room) body = <Lobby room={room} myAddress={address} onStart={start} starting={starting} />
   else body = <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Dots /></div>
@@ -253,13 +265,15 @@ export function PlayPage({ entry }: { entry?: 'create' } = {}) {
   const racePanel = wide && racing && !!live.grid && (phase === 'race' || phase === 'photo')
   const columns = [showSide ? '240px' : '', 'minmax(0, 1fr)', racePanel ? '400px' : ''].filter(Boolean).join(' ')
 
+  const isFullWidth = !racing && (screen === 'market' || screen === 'part' || screen === 'circuitPage')
+
   if (wide) {
     return (
       <main onPointerDown={() => sound.unlock()} style={{ position: 'relative', height: '100dvh', display: 'grid', gridTemplateColumns: columns, gridTemplateRows: '72px minmax(0, 1fr)', background: '#120B2E', color: '#fff', overflow: 'hidden' }}>
         <Header dark onWallet={() => setWalletOpen(true)} onBack={onBack} wide roomCode={room?.code ?? code} />
         {showSide && <BottomNav side locked={racing} current={navScreen} navigate={(target) => setScreen(target)} />}
         <div style={{ position: 'relative', minWidth: 0, minHeight: 0, display: 'flex', justifyContent: 'center', background: dark ? '#1E1446' : '#836EF9', color: dark ? '#fff' : '#1E1446' }}>
-          <div style={{ position: 'relative', width: '100%', maxWidth: racing && phase === 'race' ? 'none' : 640, height: '100%' }}>{body}</div>
+          <div style={{ position: 'relative', width: '100%', maxWidth: (racing && phase === 'race') || isFullWidth ? 'none' : 640, height: '100%' }}>{body}</div>
         </div>
         {racePanel && live.grid && <RacePanel grid={live.grid} tick={live.tick} myAddress={address} />}
         <Toast />
@@ -275,7 +289,7 @@ export function PlayPage({ entry }: { entry?: 'create' } = {}) {
       <div onPointerDown={() => sound.unlock()} style={{ position: 'relative', width: '100%', maxWidth: 440, height: '100dvh', maxHeight: 932, overflow: 'hidden', display: 'flex', flexDirection: 'column', background: dark ? '#1E1446' : '#836EF9', color: dark ? '#fff' : '#1E1446' }}>
         <Header dark={dark} onWallet={() => setWalletOpen(true)} onBack={onBack} />
         <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>{body}</div>
-        {navScreen && <BottomNav current={navScreen} navigate={(target) => setScreen(target)} />}
+        {navScreen && hasBottomNav && <BottomNav current={navScreen} navigate={(target) => setScreen(target)} />}
         <Toast />
         <SignSheet />
         <LimitSheet />

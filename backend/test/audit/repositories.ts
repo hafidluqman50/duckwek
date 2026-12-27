@@ -24,6 +24,8 @@ export function createRepositories() {
   const players: Row[] = []
   const races: Row[] = []
   const licenses: Row[] = []
+  const parts: Row[] = []
+  const tracks: Row[] = []
   const track = toRow(TRACK)
 
   const insert = (table: Row[], attributes: Row) =>
@@ -56,7 +58,11 @@ export function createRepositories() {
   }
   const playerRepository = { findOrCreate: async () => ({ created: true }), byAddress: async () => null, markFirstSpend: async () => undefined }
   const paymentRepository = {
-    create: (attributes: Row) => insert(payments, attributes),
+    create: async (attributes: Row) => {
+      if (payments.some((row) => row.payer === attributes.payer && row.nonce === attributes.nonce)) throw new Error('payments_payer_nonce must be unique')
+
+      return insert(payments, attributes)
+    },
     markSigned: (payment: Row, hash: string, transactionNonce: number) => payment.update({ tx_hash: hash, meta: { ...payment.meta, transactionNonce } }),
     confirm: (payment: Row, hash: string) => changePending(payment, { status: 'confirmed', tx_hash: hash }),
     fail: (payment: Row, reason: string) => changePending(payment, { status: 'failed', error: reason }),
@@ -64,6 +70,9 @@ export function createRepositories() {
     hasOpenOrder: (payer: string) => query(() => payments.some((row) => row.payer === payer && row.status === 'pending')),
     hasOpenTicket: (roomCode: string) => query(() => payments.some((row) => row.room_code === roomCode && row.status === 'pending' && row.kind === 'join_room')),
     recentFailed: (payer: string) => query(() => payments.filter((row) => row.payer === payer && row.status === 'failed').length),
+    publishedSince: (payer: string, kind: string) => query(() => payments.filter((row) => row.payer === payer && row.kind === kind && row.status !== 'failed').length),
+    openPublications: () => query(() => payments.filter((row) => row.status === 'pending' && (row.kind === 'create_part' || row.kind === 'create_track'))),
+    paidInRooms: (codes: string[]) => query(() => codes.map((code) => ({ room_code: code, total: String(payments.filter((row) => row.room_code === code && row.status === 'confirmed').reduce((sum, row) => sum + Number(row.amount), 0)) }))),
     recentPrepared: (payer: string, kind: string) => query(() => payments.filter((row) => row.payer === payer && row.kind === kind).length),
   }
   const roomRepository = {
@@ -75,17 +84,52 @@ export function createRepositories() {
     players: (roomId: number) => query(() => players.filter((row) => row.room_id === roomId)),
     player: (roomId: number, address: string) => query(() => players.find((row) => row.room_id === roomId && row.address === address) ?? null),
     addPlayer: async (attributes: Row) => (await roomRepository.player(attributes.room_id, attributes.address))?.update(attributes) ?? insert(players, attributes),
+    codesOnTracks: (trackIds: number[]) => query(() => rooms.filter((row) => trackIds.includes(row.track_id)).map((row) => ({ track_id: row.track_id, code: row.code }))),
     countPlayers: (roomId: number) => query(() => players.filter((row) => row.room_id === roomId).length),
   }
   const catalogRepository = {
-    trackByTokenId: async () => track,
-    partByTypeId: async (typeId: number) => ({ type_id: typeId, name: 'Turbo', slot: 'tail', status: 'active', speed: 1, weight: 1, boost: 0, color: 1 }),
+    trackByTokenId: async (tokenId: number) => tracks.find((row) => row.token_id === tokenId) ?? track,
+    tracks: async () => tracks,
+    parts: async () => parts,
+    tracksHeldBy: async (holder: string) => tracks.filter((row) => row.holder === holder),
+    partsMadeBy: async (creator: string) => parts.filter((row) => row.creator === creator),
+    partByTypeId: async (typeId: number) => parts.find((row) => row.type_id === typeId) ?? ({ type_id: typeId, name: 'Turbo', slot: 'tail', status: 'active', speed: 1, weight: 1, boost: 0, color: 1 }),
   }
   const duckRepository = {
     byAddress: async () => null,
     ownsPart: (address: string, typeId: number) => query(() => licenses.some((row) => row.address === address && row.type_id === typeId)),
+    soldLicenses: (typeId: number, creator: string) => query(() => licenses.filter((row) => row.type_id === typeId && row.address !== creator).length),
     addLicense: (attributes: Row) => insert(licenses, attributes),
     addTitle: async () => undefined,
+  }
+  const upsert = (table: Row[], key: string, row: Row) => {
+    const existing = table.find((entry) => entry[key] === row[key])
+
+    if (existing) Object.assign(existing, row)
+    else table.push(toRow({ id: 100 + table.length, ...row }))
+  }
+  const readContract = async (address: string, abi: any, functionName: string, args: unknown[]): Promise<any> => {
+    const { publicClient } = await import('@Chain/Contracts')
+
+    return publicClient.readContract({ address: address as `0x${string}`, abi, functionName, args })
+  }
+  const catalogSync = {
+    syncPart: async (typeId: number) => {
+      const { addresses } = await import('@Chain/Contracts')
+      const { partNftAbi } = await import('@Chain/abis')
+      const part = await readContract(addresses.parts, partNftAbi, 'partType', [BigInt(typeId)])
+      const drawing = await readContract(addresses.parts, partNftAbi, 'drawingOf', [BigInt(typeId)])
+      upsert(parts, 'type_id', { type_id: typeId, name: part.name, slot: ['wings', 'tail', 'bill'][part.slot], color: part.color, drawing, price: String(part.price), creator: part.creator.toLowerCase(), platform: part.platform, status: part.active ? 'active' : 'discontinued' })
+    },
+    syncTrack: async (trackId: number) => {
+      const { addresses } = await import('@Chain/Contracts')
+      const { trackNftAbi } = await import('@Chain/abis')
+      const { bytesOf, profileOf } = await import('@Engine/Segments')
+      const onChain = await readContract(addresses.tracks, trackNftAbi, 'track', [BigInt(trackId)])
+      const [segments, laps] = await readContract(addresses.tracks, trackNftAbi, 'layoutOf', [BigInt(trackId), onChain.version])
+      const holder = (await readContract(addresses.tracks, trackNftAbi, 'ownerOf', [BigInt(trackId)])).toLowerCase()
+      upsert(tracks, 'token_id', { token_id: trackId, name: onChain.name, slug: onChain.name, segments, laps, profile: profileOf(bytesOf(segments)), holder, platform: onChain.platform, rent_price: String(onChain.rent), status: onChain.active ? 'active' : 'coming_soon', path: [], closed: true })
+    },
   }
   const raceRepository = {
     nextRaceId: (roomId: number) => query(() => races.filter((row) => row.room_id === roomId).length + 1),
@@ -105,7 +149,8 @@ export function createRepositories() {
   }
 
   return {
-    tables: { nonces, payments, rooms, players, races, licenses },
+    tables: { nonces, payments, rooms, players, races, licenses, parts, tracks },
+    catalogSync,
     authNonceRepository,
     playerRepository,
     paymentRepository,

@@ -1,3 +1,4 @@
+import { Op } from 'sequelize'
 import { Duck } from '@Models/Duck'
 import { Title } from '@Models/Title'
 import { PartLicense } from '@Models/PartLicense'
@@ -29,6 +30,10 @@ export class DuckRepository {
 
   public async ownsPart(address: string, typeId: number): Promise<boolean> {
     return (await PartLicense.count({ where: { address, type_id: typeId } })) > 0
+  }
+
+  public async soldLicenses(typeId: number, creator: string): Promise<number> {
+    return PartLicense.count({ where: { type_id: typeId, address: { [Op.ne]: creator } } })
   }
 
   public async addLicense(row: { address: string; type_id: number; token_id: string; tx_hash: string }): Promise<PartLicense> {

@@ -8,6 +8,7 @@ interface IRender {
         uint24 color;
         bytes32[] keys;
         int8[] values;
+        bytes drawing;
     }
 
     struct TrackView {

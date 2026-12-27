@@ -1,3 +1,5 @@
+import { narrowestGap } from './circuit'
+
 export type Pt = [number, number]
 
 export interface TrackGeo {
@@ -8,6 +10,18 @@ export interface TrackGeo {
   total: number
   d: string
   turns: { n: string; x: number; y: number }[]
+}
+
+export const FULL_ROAD_WIDTH = 150
+const NARROWEST_ROAD_WIDTH = 90
+const MIN_GAP_ALONG_ROAD = 198
+
+export function roadWidthOf(path: number[][], closed: boolean): number {
+  if (!closed) return FULL_ROAD_WIDTH
+
+  const { gap } = narrowestGap(path as Pt[], MIN_GAP_ALONG_ROAD)
+
+  return Math.max(NARROWEST_ROAD_WIDTH, Math.min(FULL_ROAD_WIDTH, gap))
 }
 
 export function buildTrackGeometry(raw: number[][], closed: boolean, laps: number, turnIndexes: number[] = []): TrackGeo {

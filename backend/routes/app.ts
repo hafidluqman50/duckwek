@@ -21,6 +21,8 @@ import catalogRoutes from '@routes/catalog/api'
 import ordersRoutes from '@routes/orders/api'
 import roomsRoutes from '@routes/rooms/api'
 import withdrawRoutes from '@routes/withdraw/api'
+import shopRoutes from '@routes/shop/api'
+import circuitRoutes from '@routes/circuits/api'
 
 const RECOVERY_INTERVAL_MS = 60_000
 const SHUTDOWN_TIMEOUT_MS = 280_000
@@ -52,6 +54,8 @@ app.use('/api/catalog', catalogRoutes)
 app.use('/api/orders', ordersRoutes)
 app.use('/api/rooms', roomsRoutes)
 app.use('/api/withdraw', withdrawRoutes)
+app.use('/api/shop', shopRoutes)
+app.use('/api/circuits', circuitRoutes)
 
 registerRaceGateway(io)
 
@@ -70,6 +74,8 @@ console.log(`
   | /api/rooms/:code/loadout      |  PUT   | Part for this room                   |
   | /api/rooms/:code/start        |  POST  | Host starts the race                 |
   | /api/withdraw/prepare|submit  |  POST  | Pull payout of earnings (gasless)    |
+  | /api/shop/*                   |        | Make, sell and stop parts, my shop   |
+  | /api/circuits/*               |  POST  | Check, sign and publish a circuit    |
   | socket.io  room:watch         |        | Lobby + race ticks (1 per step)      |
 `)
 

@@ -58,7 +58,7 @@ export function Home({ duck, onOpenDuck, onJoinCode, onHost }: { duck: Duck; onO
   )
 }
 
-export function MyDuck({ draft, onChange, onGarage }: { draft: Draft; onChange: (draft: Draft) => void; onGarage: () => void }) {
+export function MyDuck({ draft, onChange, onMarket }: { draft: Draft; onChange: (draft: Draft) => void; onMarket: () => void }) {
   const { me, parts, tracks } = useSession()
   const [tab, setTab] = useState<'parts' | 'body' | 'color' | 'style' | 'name'>('parts')
   const equippedPart = parts.find((candidate) => candidate.typeId === draft.equippedPartTypeId) || null
@@ -124,7 +124,7 @@ export function MyDuck({ draft, onChange, onGarage }: { draft: Draft; onChange: 
                 <div style={{ fontSize: 12, fontWeight: 700 }}>Parts change speed, weight and boost. Each one shines on a different track.</div>
               </div>
             )}
-            <Button tone="ink" height={46} fontSize={15} shadow={false} onClick={onGarage} style={{ border: '3px solid #000' }}>Get parts in the Garage</Button>
+            <Button tone="ink" height={46} fontSize={15} shadow={false} onClick={onMarket} style={{ border: '3px solid #000' }}>Get parts in the Market</Button>
           </>
         )}
         {tab === 'body' && (Object.keys(TEMPLATES) as Template[]).map((id) => {
@@ -190,51 +190,11 @@ function Swatches({ title, list, value, pick }: { title: string; list: [string, 
   )
 }
 
-export function Garage({ draft, onEquip, onBuy, busy }: { draft: Draft; onEquip: (typeId: number) => void; onBuy: (part: Part) => void; busy: boolean }) {
-  const { me, parts, tracks } = useSession()
-  return (
-    <div className="anim-enter" style={{ position: 'absolute', inset: 0, padding: '12px 16px 14px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <Kicker>GARAGE · SHOP</Kicker>
-      <Title size={32}>Parts for {draft.name}</Title>
-      <div style={{ fontSize: 13, fontWeight: 700 }}>Each part is a license NFT you keep. No part wins on every track. Owned parts live in My Duck.</div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, overflow: 'auto', minHeight: 0 }}>
-        {parts.map((part) => {
-          const own = me?.parts.includes(part.typeId)
-          const on = draft.equippedPartTypeId === part.typeId
-
-          return (
-            <div key={part.typeId} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', background: '#fff', color: '#1E1446', border: '4px solid #000', borderRadius: 18 }}>
-              <div style={{ width: 64, flex: 'none' }}>
-                <DuckSvg template="balanced" bodyColor={draft.bodyColor} billColor={draft.billColor} partTypeId={part.typeId} width={64} />
-              </div>
-              <div style={{ flex: 1 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ fontFamily: 'var(--font-display)', fontSize: 19 }}>{part.name}</span><span style={{ padding: '1px 6px', border: '2px solid #000', borderRadius: 999, fontSize: 10, fontWeight: 900, textTransform: 'uppercase' }}>{part.slot}</span></div>
-                <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, fontWeight: 800 }}>{partEffects(part)}</div>
-                <div style={{ fontSize: 11, fontWeight: 800, color: '#5B4AB8' }}>{fitLine(part, tracks)}</div>
-              </div>
-              {own ? (
-                <Button tone={on ? 'yellow' : 'lime'} height={42} fontSize={12} shadow={false} onClick={() => onEquip(part.typeId)} style={{ border: '3px solid #000', padding: '0 10px' }}>{on ? 'EQUIPPED' : 'Equip'}</Button>
-              ) : (
-                <Button height={42} fontSize={14} disabled={busy} onClick={() => onBuy(part)} style={{ border: '3px solid #000', boxShadow: '0 4px 0 #000', padding: '0 12px' }}>{formatUsdc(part.price)} USDC</Button>
-              )}
-            </div>
-          )
-        })}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', border: '4px dashed #1E1446', borderRadius: 18, color: '#1E1446' }}>
-          <div style={{ flex: 1 }}><div style={{ fontFamily: 'var(--font-display)', fontSize: 20 }}>Creator parts</div><div style={{ fontSize: 12, fontWeight: 700 }}>Design parts, sell them as NFTs, keep 95%.</div></div>
-          <span style={{ padding: '6px 10px', borderRadius: 10, background: '#1E1446', color: '#fff', fontSize: 11, fontWeight: 900 }}>COMING SOON</span>
-        </div>
-      </div>
-      <div style={{ flex: 1 }} />
-    </div>
-  )
-}
-
-export function CreateRoom({ onCreate, busy }: { onCreate: (room: { name: string; trackId: number; maxDucks: number; fillBots: boolean; shownPrice: string }) => void; busy: boolean }) {
+export function CreateRoom({ onCreate, onBuildCircuit, busy, initialTrackId }: { onBuildCircuit: () => void; initialTrackId?: number; onCreate: (room: { name: string; trackId: number; maxDucks: number; fillBots: boolean; shownPrice: string }) => void; busy: boolean }) {
   const { tracks } = useSession()
   const active = tracks.filter((track) => track.status === 'active' && track.id !== null)
   const [name, setName] = useState('')
-  const [trackId, setTrackId] = useState<number>(active.find((track) => track.slug === 'merapi-ring')?.id ?? active[0]?.id ?? 2)
+  const [trackId, setTrackId] = useState<number>(active.find((track) => track.id === initialTrackId)?.id ?? active.find((track) => track.slug === 'merapi-ring')?.id ?? active[0]?.id ?? 2)
   const [slots, setSlots] = useState(50)
   const [bots, setBots] = useState(true)
   const selectedTrack = active.find((track) => track.id === trackId)
@@ -263,11 +223,11 @@ export function CreateRoom({ onCreate, busy }: { onCreate: (room: { name: string
             </button>
           )
         })}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', border: '4px dashed #1E1446', borderRadius: 18, color: '#1E1446' }}>
+        <button type="button" className="dw-btn" onClick={onBuildCircuit} style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '8px 10px', background: 'none', border: '4px dashed #1E1446', borderRadius: 18, color: '#1E1446', textAlign: 'left' }}>
           <div style={{ width: 92, height: 52, flex: 'none', borderRadius: 10, border: '2px dashed #1E1446', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, fontWeight: 900 }}>+</div>
           <div style={{ flex: 1 }}><div style={{ fontFamily: 'var(--font-display)', fontSize: 20, lineHeight: 1 }}>Custom track</div><div style={{ fontSize: 11, fontWeight: 700 }}>Build & rent out tracks · creator keeps 50%</div></div>
-          <span style={{ padding: '4px 8px', borderRadius: 8, background: '#1E1446', color: '#fff', fontSize: 10, fontWeight: 900 }}>SOON</span>
-        </div>
+          <span style={{ padding: '4px 8px', borderRadius: 8, background: '#1E1446', color: '#fff', fontSize: 10, fontWeight: 900 }}>BUILD</span>
+        </button>
         <div style={{ display: 'flex', gap: 6 }}>
           {[20, 50, 100, 200].map((slotCount) => (
             <button key={slotCount} type="button" className="dw-btn" aria-pressed={slots === slotCount} onClick={() => setSlots(slotCount)} style={{ flex: 1, height: 40, border: '3px solid #000', borderRadius: 12, fontSize: 14, fontWeight: 900, color: '#1E1446', background: slots === slotCount ? '#FFC93C' : '#fff' }}>{slotCount} ducks</button>

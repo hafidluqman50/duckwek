@@ -39,6 +39,7 @@ key 1, `WELCOME_ENABLED=false`), its output saved as a file.
 - `API_URL=… npx ts-node -T -r tsconfig-paths/register test/e2e/cadence.e2e.ts`. Optional: `LAG`, `EXTRAP`, `TRACK`,
   `TRACE_OUT`, `TRACE_IN`.
 - `VAULT=0x… MOCK_USDC=0x… API_URL=… RPC_URL=… npx ts-node -T -r tsconfig-paths/register test/e2e/limit.e2e.ts` — sign-in limit and duration on a real deployment: bounds, permit values, raise and lower replace the session (new wallet, spends about 4 USDC of the welcome balance).
+- `PART_NFT=0x… VAULT=0x… MOCK_USDC=0x… API_URL=… RPC_URL=… npx ts-node -T -r tsconfig-paths/register test/e2e/market.e2e.ts`: publish, buy, stop and restart a part, build and rent a circuit, withdraw. New wallets with 0 MON; its items are taken off sale at the end.
 - `CREATOR_KEY=0x… TRACK_ID=3 VAULT=0x… MOCK_USDC=0x… API_URL=… RPC_URL=… npx ts-node -T -r tsconfig-paths/register test/e2e/withdraw.e2e.ts`
 - `DOTENV_CONFIG_PATH=.env.staging npx ts-node -T -r tsconfig-paths/register test/e2e/catalog.sync.ts` reads the catalog
   from the chain into the database the env points at.
